@@ -1,4 +1,14 @@
 const memberForm = document.getElementById("memberForm");
+const planSelect = document.getElementById("plan");
+const membershipFeeInput = document.getElementById("membershipFee");
+if (planSelect && membershipFeeInput) {
+  const updateMembershipFee = () => {
+    const selected = planSelect.options[planSelect.selectedIndex];
+    membershipFeeInput.value = selected ? selected.dataset.fee || "" : "";
+  };
+  planSelect.addEventListener("change", updateMembershipFee);
+  updateMembershipFee();
+}
 
 async function requireAdminSession() {
   try {
