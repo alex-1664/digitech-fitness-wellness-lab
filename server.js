@@ -67,7 +67,7 @@ async function sendPaymentSms({ paymentId, member, amount, paymentType }) {
   const username = process.env.AT_USERNAME;
   const apiKey = process.env.AT_API_KEY;
   if (!username || !apiKey) {
-    await pool.query("UPDATE sms_logs SET status='not_configured', error_message='Africa\'s Talking credentials are not configured.' WHERE id=$1", [logId]);
+    await pool.query("UPDATE sms_logs SET status='not_configured', error_message=$1 WHERE id=$2", ["Africa's Talking credentials are not configured.", logId]);
     return { status: "not_configured", message: "Payment saved; SMS gateway is not configured yet." };
   }
   try {
