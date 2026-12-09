@@ -1,29 +1,59 @@
-document.getElementById('memberForm').onsubmit = function(e){
-  e.preventDefault();
+const memberForm = document.getElementById("memberForm");
 
-  const members = JSON.parse(localStorage.getItem('members')) || [];
-
-  const member = {
-    name: document.getElementById('name').value.trim(),
-    id: document.getElementById('id').value.trim(),
-    phone: document.getElementById('phone').value.trim(),
-    emergencyName: document.getElementById('emergencyName').value.trim(),
-    emergencyPhone: document.getElementById('emergencyPhone').value.trim(),
-    weight: Number(document.getElementById('weight').value),
-    plan: document.getElementById('plan').value,
-    regFee: Number(document.getElementById('regFee').value),
-    membershipFee: Number(document.getElementById('amount').value),
-    regDate: new Date().toLocaleDateString(),
-    weights: [{date:new Date().toLocaleDateString(), weight:Number(document.getElementById('weight').value)}]
-  };
-
-  if(members.some(m=>m.id===member.id)){
-    alert('Member already exists!');
-    return;
+async function requireAdminSession() {
+  try {
+    const response = await fetch("/api/auth/me", { credentials: "same-origin" });
+    if (!response.ok) {
+      window.location.replace("/login.html");
+      return false;
+    }
+    return true;
+  } catch (_) {
+    alert("Unable to verify your login. Please refresh the page.");
+    return false;
   }
+}
 
-  members.push(member);
-  localStorage.setItem('members', JSON.stringify(members));
-  alert('Member added!');
-  this.reset();
+if (memberForm) {
+  requireAdminSession().then(authenticated => {
+    if (!authenticated) memberForm.querySelectorAll("input,select,button").forEach(el => el.disabled = true);
+  });
+
+  memberForm.addEventListener("submit", async function(event) {
+    event.preventDefault();
+    const button = memberForm.querySelector('button[type="submit"]');
+    button.disabled = true;
+    const member = {
+      name: document.getElementById("name").value.trim(),
+      id: document.getElementById("id").value.trim(),
+      phone: document.getElementById("phone").value.trim(),
+      emergencyName: document.getElementById("emergencyName").value.trim(),
+      emergencyPhone: document.getElementById("emergencyPhone").value.trim(),
+      weight: Number(document.getElementById("weight").value),
+      plan: document.getElementById("plan").value,
+      regFee: Number(document.getElementById("regFee").value || 0),
+      membershipFee: Number(document.getElementById("amount").value || 0)
+    };
+
+    try {
+      const response = await fetch("/add-member", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify(member)
+      });
+      const result = await response.json().catch(() => ({}));
+      if (response.status === 401) {
+        window.location.replace("/login.html");
+        return;
+      }
+      if (!response.ok) throw new Error(result.error || result.message || "Could not save member.");
+      alert("Member saved successfully to the DigiTech database.");
+      memberForm.reset();
+    } catch (error) {
+      alert(error.message || "Could not save member. Please try again.");
+    } finally {
+      button.disabled = false;
+    }
+  });
 }
