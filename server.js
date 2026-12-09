@@ -229,7 +229,13 @@ app.post(["/add-member", "/api/members"], requireAdmin, requireDatabase, async (
       [m.id,m.name,m.phone,m.emergencyName,m.emergencyPhone,m.weight,m.plan,m.regFee,m.membershipFee,m.photo || null,JSON.stringify(weights)]
     );
     const sms = await sendRegistrationSms(m);
-    res.status(201).json({ message: "Member saved successfully.", member: toMember(result.rows[0]), smsSent: sms.sent, smsMessage: sms.message });
+    const responsePayload = {
+      message: "Member saved successfully.",
+      member: toMember(result.rows[0]),
+      smsSent: Boolean(sms.sent),
+      smsMessage: String(sms.message || "")
+    };
+    return res.status(201).json(responsePayload);
   } catch (error) {
     if (error.code === "23505") return res.status(409).json({ error: "A member with this ID or name already exists." });
     console.error("Member insert failed:", error.message);
