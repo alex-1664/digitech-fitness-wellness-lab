@@ -1,63 +1,253 @@
 const express = require("express");
-const app = express();
 const path = require("path");
+const helmet = require("helmet");
+const session = require("express-session");
+const pgSession = require("connect-pg-simple")(session);
+const bcrypt = require("bcryptjs");
+const { Pool } = require("pg");
+const { rateLimit } = require("express-rate-limit");
 
-app.use(express.json());
-app.use(express.static("public"));
+const app = express();
+const PORT = process.env.PORT || 3000;
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.NODE_ENV === "production" ? { rejectUnauthorized: false } : undefined
+});
 
-let members = [];
+app.set("trust proxy", 1);
+app.use(helmet({ contentSecurityPolicy: false }));
+app.use(express.json({ limit: "1mb" }));
+app.use(express.urlencoded({ extended: false }));
+app.use(session({
+  store: new pgSession({ pool, tableName: "user_sessions", createTableIfMissing: true }),
+  secret: process.env.SESSION_SECRET || "development-only-change-this-secret",
+  resave: false,
+  saveUninitialized: false,
+  cookie: { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 8 * 60 * 60 * 1000 }
+}));
 
-// ================= ADD MEMBER =================
-app.post("/add-member", (req, res) => {
-  const member = req.body;
+const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: "draft-7", legacyHeaders: false });
+const today = () => new Date().toISOString().slice(0, 10);
+const money = value => Number(value || 0);
+const validPlan = plan => ["Daily", "Weekly", "Monthly"].includes(plan);
+function addPlanDays(date, plan) {
+  const d = new Date(date);
+  d.setDate(d.getDate() + (plan === "Daily" ? 1 : plan === "Weekly" ? 7 : 30));
+  return d.toISOString().slice(0, 10);
+}
+function requireAdmin(req, res, next) {
+  if (req.session && req.session.adminId) return next();
+  return res.status(401).json({ error: "Please log in." });
+}
+function asyncRoute(fn) {
+  return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+}
 
-  if (members.some(m => m.id === member.id)) {
-    return res.status(400).json({ message: "Member already exists" });
+async function initializeDatabase() {
+  if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is missing.");
+  if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32) {
+    throw new Error("Set SESSION_SECRET in Render to a random value of at least 32 characters.");
   }
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS admins (
+      id BIGSERIAL PRIMARY KEY,
+      username VARCHAR(80) NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS members (
+      id BIGSERIAL PRIMARY KEY,
+      member_code VARCHAR(30) NOT NULL UNIQUE,
+      full_name VARCHAR(160) NOT NULL,
+      national_id VARCHAR(40) NOT NULL UNIQUE,
+      phone VARCHAR(30) NOT NULL,
+      emergency_name VARCHAR(160),
+      emergency_phone VARCHAR(30),
+      weight_kg NUMERIC(6,2),
+      plan VARCHAR(20) NOT NULL CHECK (plan IN ('Daily','Weekly','Monthly')),
+      registered_at DATE NOT NULL DEFAULT CURRENT_DATE,
+      membership_start DATE,
+      membership_end DATE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS payments (
+      id BIGSERIAL PRIMARY KEY,
+      member_id BIGINT NOT NULL REFERENCES members(id),
+      payment_type VARCHAR(20) NOT NULL CHECK (payment_type IN ('registration','membership')),
+      amount NUMERIC(10,2) NOT NULL CHECK (amount > 0),
+      method VARCHAR(20) NOT NULL CHECK (method IN ('cash','mpesa')),
+      reference VARCHAR(100),
+      received_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS attendance (
+      id BIGSERIAL PRIMARY KEY,
+      member_id BIGINT NOT NULL REFERENCES members(id),
+      check_in TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      check_out TIMESTAMPTZ
+    );
+    CREATE INDEX IF NOT EXISTS idx_members_name ON members (full_name);
+    CREATE INDEX IF NOT EXISTS idx_payments_received ON payments (received_at);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_attendance_one_open_visit ON attendance(member_id) WHERE check_out IS NULL;
+  `);
 
-  member.weights = [
-    { date: new Date().toISOString().split("T")[0], weight: member.weight || 0 }
-  ];
+  const username = process.env.ADMIN_USERNAME;
+  const password = process.env.ADMIN_PASSWORD;
+  const count = await pool.query("SELECT COUNT(*)::int AS count FROM admins");
+  if (count.rows[0].count === 0) {
+    if (!username || !password || password.length < 12) {
+      console.warn("No admin account exists. Set ADMIN_USERNAME and ADMIN_PASSWORD (at least 12 characters) in Render to create the first admin.");
+    } else {
+      const hash = await bcrypt.hash(password, 12);
+      await pool.query("INSERT INTO admins(username, password_hash) VALUES($1,$2)", [username, hash]);
+      console.log("Initial admin account created from Render environment settings.");
+    }
+  }
+}
 
-  members.push(member);
-  res.json({ message: "Member added successfully" });
+app.get("/api/health", (req, res) => res.json({ ok: true, service: "DigiTech Fitness & Wellness Lab" }));
+app.get("/api/setup-status", asyncRoute(async (req, res) => {
+  const result = await pool.query("SELECT COUNT(*)::int AS count FROM admins");
+  res.json({ adminConfigured: result.rows[0].count > 0 });
+}));
+app.post("/api/login", loginLimiter, asyncRoute(async (req, res) => {
+  const { username, password } = req.body || {};
+  if (!username || !password) return res.status(400).json({ error: "Enter username and password." });
+  const result = await pool.query("SELECT id, username, password_hash FROM admins WHERE username=$1", [String(username).trim()]);
+  const admin = result.rows[0];
+  if (!admin || !(await bcrypt.compare(String(password), admin.password_hash))) {
+    return res.status(401).json({ error: "Incorrect username or password." });
+  }
+  req.session.adminId = admin.id;
+  req.session.username = admin.username;
+  res.json({ success: true, username: admin.username });
+}));
+app.post("/api/logout", (req, res) => req.session.destroy(() => res.json({ success: true })));
+app.get("/api/me", (req, res) => {
+  if (!req.session.adminId) return res.status(401).json({ authenticated: false });
+  res.json({ authenticated: true, username: req.session.username });
 });
 
-// ================= GET MEMBERS =================
-app.get("/members", (req, res) => {
-  res.json(members);
+app.get("/api/dashboard", requireAdmin, asyncRoute(async (req, res) => {
+  const [members, revenue, attendance, expiring] = await Promise.all([
+    pool.query("SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE membership_end >= CURRENT_DATE)::int AS active FROM members"),
+    pool.query("SELECT COALESCE(SUM(amount),0)::numeric(12,2) AS total FROM payments WHERE received_at >= date_trunc('month', CURRENT_DATE)"),
+    pool.query("SELECT COUNT(*)::int AS total FROM attendance WHERE check_in::date = CURRENT_DATE"),
+    pool.query("SELECT COUNT(*)::int AS total FROM members WHERE membership_end BETWEEN CURRENT_DATE AND CURRENT_DATE + 7")
+  ]);
+  res.json({ totalMembers: members.rows[0].total, activeMembers: members.rows[0].active, monthlyRevenue: money(revenue.rows[0].total), todayAttendance: attendance.rows[0].total, expiringSoon: expiring.rows[0].total });
+}));
+
+app.get("/api/members", requireAdmin, asyncRoute(async (req, res) => {
+  const q = String(req.query.q || "").trim();
+  const result = await pool.query(`
+    SELECT m.*, COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.member_id=m.id),0)::numeric(12,2) AS total_paid,
+    CASE WHEN m.membership_end >= CURRENT_DATE THEN 'Active' ELSE 'Expired' END AS status
+    FROM members m
+    WHERE ($1 = '' OR m.full_name ILIKE '%' || $1 || '%' OR m.national_id ILIKE '%' || $1 || '%' OR m.phone ILIKE '%' || $1 || '%' OR m.member_code ILIKE '%' || $1 || '%')
+    ORDER BY m.created_at DESC LIMIT 500
+  `, [q]);
+  res.json(result.rows);
+}));
+
+app.post("/api/members", requireAdmin, asyncRoute(async (req, res) => {
+  const b = req.body || {};
+  const fullName = String(b.fullName || "").trim();
+  const nationalId = String(b.nationalId || "").trim();
+  const phone = String(b.phone || "").trim();
+  const plan = String(b.plan || "");
+  const regFee = money(b.registrationFee);
+  const membershipFee = money(b.membershipFee);
+  const method = b.method === "mpesa" ? "mpesa" : "cash";
+  if (!fullName || !nationalId || !phone || !validPlan(plan)) return res.status(400).json({ error: "Name, ID number, phone and a valid plan are required." });
+  if (regFee < 0 || membershipFee < 0) return res.status(400).json({ error: "Amounts cannot be negative." });
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const code = "DGF-" + Date.now().toString().slice(-8);
+    const start = membershipFee > 0 ? today() : null;
+    const end = membershipFee > 0 ? addPlanDays(today(), plan) : null;
+    const inserted = await client.query(`
+      INSERT INTO members(member_code,full_name,national_id,phone,emergency_name,emergency_phone,weight_kg,plan,membership_start,membership_end)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *
+    `, [code, fullName, nationalId, phone, b.emergencyName || null, b.emergencyPhone || null, b.weightKg ? Number(b.weightKg) : null, plan, start, end]);
+    const member = inserted.rows[0];
+    if (regFee > 0) await client.query("INSERT INTO payments(member_id,payment_type,amount,method) VALUES($1,'registration',$2,$3)", [member.id, regFee, method]);
+    if (membershipFee > 0) await client.query("INSERT INTO payments(member_id,payment_type,amount,method) VALUES($1,'membership',$2,$3)", [member.id, membershipFee, method]);
+    await client.query("COMMIT");
+    res.status(201).json({ success: true, member });
+  } catch (err) {
+    await client.query("ROLLBACK");
+    if (err.code === "23505") return res.status(409).json({ error: "A member with that ID number is already registered." });
+    throw err;
+  } finally { client.release(); }
+}));
+
+app.post("/api/members/:id/payments", requireAdmin, asyncRoute(async (req, res) => {
+  const memberId = Number(req.params.id);
+  const { paymentType, amount, method, reference, plan } = req.body || {};
+  const value = money(amount);
+  if (!Number.isInteger(memberId) || value <= 0 || !["registration","membership"].includes(paymentType) || !["cash","mpesa"].includes(method)) {
+    return res.status(400).json({ error: "Check payment type, amount and method." });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const found = await client.query("SELECT * FROM members WHERE id=$1 FOR UPDATE", [memberId]);
+    if (!found.rows.length) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Member not found." }); }
+    const member = found.rows[0];
+    await client.query("INSERT INTO payments(member_id,payment_type,amount,method,reference) VALUES($1,$2,$3,$4,$5)", [memberId,paymentType,value,method,reference || null]);
+    if (paymentType === "membership") {
+      const chosenPlan = plan && validPlan(plan) ? plan : member.plan;
+      const startFrom = member.membership_end && member.membership_end >= today() ? member.membership_end : today();
+      const end = addPlanDays(startFrom, chosenPlan);
+      await client.query("UPDATE members SET plan=$1,membership_start=COALESCE(membership_start,CURRENT_DATE),membership_end=$2 WHERE id=$3", [chosenPlan,end,memberId]);
+    }
+    await client.query("COMMIT");
+    res.json({ success: true, message: "Payment recorded." });
+  } catch (err) { await client.query("ROLLBACK"); throw err; }
+  finally { client.release(); }
+}));
+
+app.get("/api/members/:id/payments", requireAdmin, asyncRoute(async (req,res) => {
+  const result = await pool.query("SELECT * FROM payments WHERE member_id=$1 ORDER BY received_at DESC", [Number(req.params.id)]);
+  res.json(result.rows);
+}));
+
+app.post("/api/attendance/check-in", requireAdmin, asyncRoute(async (req,res) => {
+  const code = String(req.body.memberCode || "").trim();
+  if (!code) return res.status(400).json({ error: "Enter member code." });
+  const found = await pool.query("SELECT id,full_name,membership_end FROM members WHERE member_code=$1", [code]);
+  if (!found.rows.length) return res.status(404).json({ error: "Member not found." });
+  if (!found.rows[0].membership_end || found.rows[0].membership_end < today()) return res.status(403).json({ error: "Membership expired. Please renew before check-in." });
+  try {
+    await pool.query("INSERT INTO attendance(member_id) VALUES($1)", [found.rows[0].id]);
+  } catch (err) {
+    if (err.code === "23505") return res.status(409).json({ error: "This member is already checked in." });
+    throw err;
+  }
+  res.json({ success: true, member: found.rows[0] });
+}));
+app.post("/api/attendance/:id/check-out", requireAdmin, asyncRoute(async (req,res) => {
+  const result = await pool.query("UPDATE attendance SET check_out=NOW() WHERE id=$1 AND check_out IS NULL RETURNING id", [Number(req.params.id)]);
+  if (!result.rows.length) return res.status(404).json({ error: "Open attendance record not found." });
+  res.json({ success: true });
+}));
+app.get("/api/attendance/open", requireAdmin, asyncRoute(async (req,res) => {
+  const result = await pool.query("SELECT a.id,a.check_in,m.member_code,m.full_name FROM attendance a JOIN members m ON m.id=a.member_id WHERE a.check_out IS NULL ORDER BY a.check_in DESC");
+  res.json(result.rows);
+}));
+
+app.use(express.static(path.join(__dirname, "public")));
+app.get("/", (req,res) => res.sendFile(path.join(__dirname, "public", "login.html")));
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(500).json({ error: "Something went wrong. Please try again." });
 });
 
-// ================= UPDATE MEMBER =================
-app.put("/update-member/:id", (req, res) => {
-  const id = req.params.id;
-  const index = members.findIndex(m => m.id === id);
-
-  if (index === -1) return res.status(404).send("Not found");
-
-  members[index] = { ...members[index], ...req.body };
-  res.json({ message: "Updated" });
+initializeDatabase().then(() => {
+  app.listen(PORT, () => console.log("DigiTech server listening on port " + PORT));
+}).catch(err => {
+  console.error("Startup failed:", err.message);
+  process.exit(1);
 });
-
-// ================= DELETE MEMBER =================
-app.delete("/delete-member/:id", (req, res) => {
-  members = members.filter(m => m.id !== req.params.id);
-  res.json({ message: "Deleted" });
-});
-
-// ================= UPDATE WEIGHT =================
-app.post("/update-weight/:id", (req, res) => {
-  const id = req.params.id;
-  const member = members.find(m => m.id === id);
-
-  if (!member) return res.status(404).send("Not found");
-
-  if (!member.weights) member.weights = [];
-
-  member.weights.push(req.body);
-
-  res.json({ message: "Weight updated" });
-});
-
-// ================= START SERVER =================
-app.listen(3000, () => console.log("Server running on port 3000"));
