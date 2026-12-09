@@ -30,10 +30,14 @@ const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHe
 const today = () => new Date().toISOString().slice(0, 10);
 const money = value => Number(value || 0);
 const validPlan = plan => ["Daily", "Weekly", "Monthly"].includes(plan);
-function addPlanDays(date, plan) {
-  const d = new Date(date);
-  d.setDate(d.getDate() + (plan === "Daily" ? 1 : plan === "Weekly" ? 7 : 30));
+function addCalendarDays(date, days) {
+  const d = new Date(date + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
+}
+function addPlanDays(startDate, plan) {
+  const duration = plan === "Daily" ? 1 : plan === "Weekly" ? 7 : 30;
+  return addCalendarDays(startDate, duration - 1);
 }
 function requireAdmin(req, res, next) {
   if (req.session && req.session.adminId) return next();
@@ -199,7 +203,7 @@ app.post("/api/members/:id/payments", requireAdmin, asyncRoute(async (req, res) 
     await client.query("INSERT INTO payments(member_id,payment_type,amount,method,reference) VALUES($1,$2,$3,$4,$5)", [memberId,paymentType,value,method,reference || null]);
     if (paymentType === "membership") {
       const chosenPlan = plan && validPlan(plan) ? plan : member.plan;
-      const startFrom = member.membership_end && member.membership_end >= today() ? member.membership_end : today();
+      const startFrom = member.membership_end && member.membership_end >= today() ? addCalendarDays(member.membership_end, 1) : today();
       const end = addPlanDays(startFrom, chosenPlan);
       await client.query("UPDATE members SET plan=$1,membership_start=COALESCE(membership_start,CURRENT_DATE),membership_end=$2 WHERE id=$3", [chosenPlan,end,memberId]);
     }
