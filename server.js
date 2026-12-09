@@ -27,7 +27,7 @@ app.use(session({
 }));
 
 const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: "draft-7", legacyHeaders: false });
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 const money = value => Number(value || 0);
 const validPlan = plan => ["Daily", "Weekly", "Monthly"].includes(plan);
 function addCalendarDays(date, days) {
@@ -38,6 +38,56 @@ function addCalendarDays(date, days) {
 function addPlanDays(startDate, plan) {
   const duration = plan === "Daily" ? 1 : plan === "Weekly" ? 7 : 30;
   return addCalendarDays(startDate, duration - 1);
+}
+function kenyaGreeting() {
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Nairobi", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
+  if (hour >= 5 && hour < 12) return { greeting: "Good morning", closing: "Have a blessed day." };
+  if (hour >= 12 && hour < 17) return { greeting: "Good afternoon", closing: "Have a productive afternoon." };
+  if (hour >= 17 && hour < 20) return { greeting: "Good evening", closing: "Enjoy your evening." };
+  return { greeting: "Good night", closing: "Rest well and have a peaceful night." };
+}
+function normalizeKenyanPhone(input) {
+  let phone = String(input || "").replace(/[\\s()-]/g, "");
+  if (phone.startsWith("0")) phone = "+254" + phone.slice(1);
+  else if (phone.startsWith("254")) phone = "+" + phone;
+  if (!/^\\+254[17]\\d{8}$/.test(phone)) throw new Error("Member phone must be a valid Kenyan mobile number.");
+  return phone;
+}
+async function sendPaymentSms({ paymentId, member, amount, paymentType }) {
+  const phone = normalizeKenyanPhone(member.phone);
+  const time = kenyaGreeting();
+  const kind = paymentType === "registration" ? "registration fee" : "session charges";
+  const message = `${time.greeting} ${member.full_name}, I have received your payment of KSh ${Number(amount).toLocaleString("en-KE")} for ${kind} at DigiTech Fitness & Wellness Lab, Ishiara Branch. ${time.closing}`;
+  const logged = await pool.query(
+    "INSERT INTO sms_logs(payment_id,member_id,phone,message,status) VALUES($1,$2,$3,$4,'pending') RETURNING id",
+    [paymentId, member.id, phone, message]
+  );
+  const logId = logged.rows[0].id;
+  const username = process.env.AT_USERNAME;
+  const apiKey = process.env.AT_API_KEY;
+  if (!username || !apiKey) {
+    await pool.query("UPDATE sms_logs SET status='not_configured', error_message='Africa\'s Talking credentials are not configured.' WHERE id=$1", [logId]);
+    return { status: "not_configured", message: "Payment saved; SMS gateway is not configured yet." };
+  }
+  try {
+    const body = new URLSearchParams({ username, to: phone, message });
+    if (process.env.AT_SENDER_ID) body.set("from", process.env.AT_SENDER_ID);
+    const response = await fetch("https://api.africastalking.com/version1/messaging", {
+      method: "POST",
+      headers: { "apiKey": apiKey, "Accept": "application/json", "Content-Type": "application/x-www-form-urlencoded" },
+      body
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data?.SMSMessageData?.Message || data?.message || `SMS gateway returned HTTP ${response.status}`);
+    const recipient = data?.SMSMessageData?.Recipients?.[0];
+    const code = String(recipient?.statusCode || "");
+    if (recipient && !["100", "101", "102"].includes(code)) throw new Error(recipient.status || "SMS was not accepted by the gateway.");
+    await pool.query("UPDATE sms_logs SET status='sent', gateway_message_id=$1, sent_at=NOW() WHERE id=$2", [recipient?.messageId || null, logId]);
+    return { status: "sent", message: "Payment saved and SMS accepted by the gateway." };
+  } catch (error) {
+    await pool.query("UPDATE sms_logs SET status='failed', error_message=$1 WHERE id=$2", [String(error.message).slice(0, 500), logId]);
+    return { status: "failed", message: "Payment saved, but SMS could not be sent." };
+  }
 }
 function requireAdmin(req, res, next) {
   if (req.session && req.session.adminId) return next();
@@ -89,9 +139,27 @@ async function initializeDatabase() {
       check_in TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       check_out TIMESTAMPTZ
     );
+    CREATE TABLE IF NOT EXISTS sms_logs (
+      id BIGSERIAL PRIMARY KEY,
+      payment_id BIGINT REFERENCES payments(id),
+      member_id BIGINT NOT NULL REFERENCES members(id),
+      phone VARCHAR(30) NOT NULL,
+      message TEXT NOT NULL,
+      status VARCHAR(30) NOT NULL DEFAULT 'pending',
+      gateway_message_id VARCHAR(120),
+      error_message TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      sent_at TIMESTAMPTZ
+    );
     CREATE INDEX IF NOT EXISTS idx_members_name ON members (full_name);
     CREATE INDEX IF NOT EXISTS idx_payments_received ON payments (received_at);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_attendance_one_open_visit ON attendance(member_id) WHERE check_out IS NULL;
+  `);
+
+  await pool.query(`
+    ALTER TABLE payments DROP CONSTRAINT IF EXISTS payments_payment_type_check;
+    UPDATE payments SET payment_type='session' WHERE payment_type='membership';
+    ALTER TABLE payments ADD CONSTRAINT payments_payment_type_check CHECK (payment_type IN ('registration','session'));
   `);
 
   const username = process.env.ADMIN_USERNAME;
@@ -144,7 +212,7 @@ app.get("/api/dashboard", requireAdmin, asyncRoute(async (req, res) => {
 app.get("/api/members", requireAdmin, asyncRoute(async (req, res) => {
   const q = String(req.query.q || "").trim();
   const result = await pool.query(`
-    SELECT m.*, COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.member_id=m.id),0)::numeric(12,2) AS total_paid,
+    SELECT m.*, m.plan AS session_package, m.membership_end AS session_end, COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.member_id=m.id),0)::numeric(12,2) AS total_paid,
     CASE WHEN m.membership_end >= CURRENT_DATE THEN 'Active' ELSE 'Expired' END AS status
     FROM members m
     WHERE ($1 = '' OR m.full_name ILIKE '%' || $1 || '%' OR m.national_id ILIKE '%' || $1 || '%' OR m.phone ILIKE '%' || $1 || '%' OR m.member_code ILIKE '%' || $1 || '%')
@@ -160,26 +228,29 @@ app.post("/api/members", requireAdmin, asyncRoute(async (req, res) => {
   const phone = String(b.phone || "").trim();
   const plan = String(b.plan || "");
   const regFee = money(b.registrationFee);
-  const membershipFee = money(b.membershipFee);
+  const sessionCharge = money(b.sessionCharge);
   const method = b.method === "mpesa" ? "mpesa" : "cash";
   if (!fullName || !nationalId || !phone || !validPlan(plan)) return res.status(400).json({ error: "Name, ID number, phone and a valid plan are required." });
-  if (regFee < 0 || membershipFee < 0) return res.status(400).json({ error: "Amounts cannot be negative." });
+  if (regFee < 0 || sessionCharge < 0) return res.status(400).json({ error: "Amounts cannot be negative." });
 
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     const code = "DGF-" + Date.now().toString().slice(-8);
-    const start = membershipFee > 0 ? today() : null;
-    const end = membershipFee > 0 ? addPlanDays(today(), plan) : null;
+    const start = sessionCharge > 0 ? today() : null;
+    const end = sessionCharge > 0 ? addPlanDays(today(), plan) : null;
     const inserted = await client.query(`
       INSERT INTO members(member_code,full_name,national_id,phone,emergency_name,emergency_phone,weight_kg,plan,membership_start,membership_end)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *
     `, [code, fullName, nationalId, phone, b.emergencyName || null, b.emergencyPhone || null, b.weightKg ? Number(b.weightKg) : null, plan, start, end]);
     const member = inserted.rows[0];
     if (regFee > 0) await client.query("INSERT INTO payments(member_id,payment_type,amount,method) VALUES($1,'registration',$2,$3)", [member.id, regFee, method]);
-    if (membershipFee > 0) await client.query("INSERT INTO payments(member_id,payment_type,amount,method) VALUES($1,'membership',$2,$3)", [member.id, membershipFee, method]);
+    if (sessionCharge > 0) await client.query("INSERT INTO payments(member_id,payment_type,amount,method) VALUES($1,'session',$2,$3)", [member.id, sessionCharge, method]);
+    const paidRows = await client.query("SELECT id,payment_type,amount FROM payments WHERE member_id=$1 AND received_at >= NOW() - INTERVAL '2 minutes' ORDER BY id DESC LIMIT 2", [member.id]);
     await client.query("COMMIT");
-    res.status(201).json({ success: true, member });
+    const sms = [];
+    for (const payment of paidRows.rows) sms.push(await sendPaymentSms({ paymentId: payment.id, member, amount: payment.amount, paymentType: payment.payment_type }));
+    res.status(201).json({ success: true, member: { ...member, session_package: member.plan, session_end: member.membership_end }, sms });
   } catch (err) {
     await client.query("ROLLBACK");
     if (err.code === "23505") return res.status(409).json({ error: "A member with that ID number is already registered." });
@@ -191,7 +262,7 @@ app.post("/api/members/:id/payments", requireAdmin, asyncRoute(async (req, res) 
   const memberId = Number(req.params.id);
   const { paymentType, amount, method, reference, plan } = req.body || {};
   const value = money(amount);
-  if (!Number.isInteger(memberId) || value <= 0 || !["registration","membership"].includes(paymentType) || !["cash","mpesa"].includes(method)) {
+  if (!Number.isInteger(memberId) || value <= 0 || !["registration","session"].includes(paymentType) || !["cash","mpesa"].includes(method)) {
     return res.status(400).json({ error: "Check payment type, amount and method." });
   }
   const client = await pool.connect();
@@ -200,15 +271,16 @@ app.post("/api/members/:id/payments", requireAdmin, asyncRoute(async (req, res) 
     const found = await client.query("SELECT * FROM members WHERE id=$1 FOR UPDATE", [memberId]);
     if (!found.rows.length) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Member not found." }); }
     const member = found.rows[0];
-    await client.query("INSERT INTO payments(member_id,payment_type,amount,method,reference) VALUES($1,$2,$3,$4,$5)", [memberId,paymentType,value,method,reference || null]);
-    if (paymentType === "membership") {
+    const paymentResult = await client.query("INSERT INTO payments(member_id,payment_type,amount,method,reference) VALUES($1,$2,$3,$4,$5) RETURNING id", [memberId,paymentType,value,method,reference || null]);
+    if (paymentType === "session") {
       const chosenPlan = plan && validPlan(plan) ? plan : member.plan;
       const startFrom = member.membership_end && member.membership_end >= today() ? addCalendarDays(member.membership_end, 1) : today();
       const end = addPlanDays(startFrom, chosenPlan);
       await client.query("UPDATE members SET plan=$1,membership_start=COALESCE(membership_start,CURRENT_DATE),membership_end=$2 WHERE id=$3", [chosenPlan,end,memberId]);
     }
     await client.query("COMMIT");
-    res.json({ success: true, message: "Payment recorded." });
+    const sms = await sendPaymentSms({ paymentId: paymentResult.rows[0].id, member, amount: value, paymentType });
+    res.json({ success: true, message: "Payment recorded.", sms });
   } catch (err) { await client.query("ROLLBACK"); throw err; }
   finally { client.release(); }
 }));
@@ -221,9 +293,9 @@ app.get("/api/members/:id/payments", requireAdmin, asyncRoute(async (req,res) =>
 app.post("/api/attendance/check-in", requireAdmin, asyncRoute(async (req,res) => {
   const code = String(req.body.memberCode || "").trim();
   if (!code) return res.status(400).json({ error: "Enter member code." });
-  const found = await pool.query("SELECT id,full_name,membership_end FROM members WHERE member_code=$1", [code]);
+  const found = await pool.query("SELECT id,full_name,membership_end AS session_end FROM members WHERE member_code=$1", [code]);
   if (!found.rows.length) return res.status(404).json({ error: "Member not found." });
-  if (!found.rows[0].membership_end || found.rows[0].membership_end < today()) return res.status(403).json({ error: "Membership expired. Please renew before check-in." });
+  if (!found.rows[0].session_end || found.rows[0].membership_end < today()) return res.status(403).json({ error: "Session package expired. Please renew before check-in." });
   try {
     await pool.query("INSERT INTO attendance(member_id) VALUES($1)", [found.rows[0].id]);
   } catch (err) {
