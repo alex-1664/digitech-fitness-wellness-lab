@@ -32,7 +32,7 @@ if (memberForm) {
       weight: Number(document.getElementById("weight").value),
       plan: document.getElementById("plan").value,
       regFee: Number(document.getElementById("regFee").value || 0),
-      membershipFee: Number(document.getElementById("amount").value || 0)
+      membershipFee: Number(document.getElementById("membershipFee").value || 0)
     };
 
     try {
@@ -48,7 +48,7 @@ if (memberForm) {
         return;
       }
       if (!response.ok) throw new Error(result.error || result.message || "Could not save member.");
-      alert("Member saved successfully to the DigiTech database.");
+      alert(result.message || "Member saved successfully to the DigiTech database." + (result.smsSent ? " SMS sent." : " SMS not configured yet."));
       memberForm.reset();
     } catch (error) {
       alert(error.message || "Could not save member. Please try again.");
