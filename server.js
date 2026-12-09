@@ -8,6 +8,7 @@ const openai = process.env.OPENAI_API_KEY
   ? new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
   : null;
 
+app.disable("x-powered-by");
 app.use(express.json({ limit: "20kb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
@@ -102,9 +103,11 @@ app.post("/api/chat", chatRateLimit, async (req, res) => {
 
   try {
     const response = await openai.responses.create({
-      model: process.env.OPENAI_MODEL || "gpt-6.2-astra",
+      model: process.env.OPENAI_MODEL || "gpt-6-luna",
       instructions: GYM_INSTRUCTIONS,
-      input: safeMessages
+      input: safeMessages,
+      max_output_tokens: 400,
+      store: false
     });
     const reply = response.output_text;
     if (!reply) throw new Error("The AI returned an empty response.");
@@ -121,4 +124,4 @@ app.get("/health", (req, res) => {
   res.json({ status: "ok", aiConfigured: Boolean(openai) });
 });
 
-app.listen(PORT, () => console.log("DigiTech server running on port " + PORT));
+app.listen(PORT, "0.0.0.0", () => console.log("DigiTech server running on port " + PORT));
