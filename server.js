@@ -18,7 +18,9 @@ app.use(express.json({ limit: "5mb" }));
 const pool = process.env.DATABASE_URL
   ? new Pool({
       connectionString: process.env.DATABASE_URL,
-      ...(process.env.PGSSLMODE === "require" ? { ssl: { rejectUnauthorized: false } } : {})
+      ...(process.env.DATABASE_URL.includes("render.com") || process.env.PGSSLMODE === "require"
+        ? { ssl: { rejectUnauthorized: false } }
+        : {})
     })
   : null;
 
@@ -226,7 +228,8 @@ app.post(["/add-member", "/api/members"], requireAdmin, requireDatabase, async (
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,CURRENT_DATE,$10,$11::jsonb) RETURNING *`,
       [m.id,m.name,m.phone,m.emergencyName,m.emergencyPhone,m.weight,m.plan,m.regFee,m.membershipFee,m.photo || null,JSON.stringify(weights)]
     );
-    const sms = await sendRegistrationSms(m);\n    res.status(201).json({ message: "Member saved successfully.", member: toMember(result.rows[0]), smsSent: sms.sent, smsMessage: sms.message });
+    const sms = await sendRegistrationSms(m);
+    res.status(201).json({ message: "Member saved successfully.", member: toMember(result.rows[0]), smsSent: sms.sent, smsMessage: sms.message });
   } catch (error) {
     if (error.code === "23505") return res.status(409).json({ error: "A member with this ID or name already exists." });
     console.error("Member insert failed:", error.message);
