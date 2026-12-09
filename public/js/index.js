@@ -58,7 +58,7 @@ if (memberForm) {
         return;
       }
       if (!response.ok) throw new Error(result.error || result.message || "Could not save member.");
-      alert(result.message || "Member saved successfully to the DigiTech database." + (result.smsSent ? " SMS sent." : " SMS not configured yet."));
+      const smsStatus = result.smsSent ? "SMS: " + (result.smsMessage || "accepted by provider.") : "SMS: " + (result.smsMessage || "not sent.");\n      alert((result.message || "Member saved successfully to the DigiTech database.") + "\\n\\n" + smsStatus);
       memberForm.reset();
     } catch (error) {
       alert(error.message || "Could not save member. Please try again.");
