@@ -7,10 +7,10 @@ This branch contains the first PostgreSQL-backed application foundation. It is n
 
 ## Foundation features
 - PostgreSQL-backed member records and payments
-- Separate registration and membership payment entries
-- Daily, weekly and monthly membership expiry calculation
+- Separate registration fee and session charge payment entries
+- Daily, weekly and monthly session package expiry calculation
 - Admin login using hashed passwords and server-side sessions
-- Dashboard totals, member search and membership status
+- Dashboard totals, member search and session package status
 - Attendance check-in, duplicate open-check-in prevention and check-out
 - Responsive orange, black and white interface
 
@@ -29,3 +29,10 @@ Tables are created using additive CREATE TABLE IF NOT EXISTS statements. No prod
 
 ## Run locally
 Install dependencies with npm install, set environment variables, then run npm start.
+
+## Payment SMS confirmations
+- After a payment is committed to PostgreSQL, the app prepares a confirmation SMS for the member's saved phone number.
+- Greeting and closing are selected using Kenya time (Africa/Nairobi): morning 05:00–11:59, afternoon 12:00–16:59, evening 17:00–19:59, and night 20:00–04:59.
+- SMS delivery status is stored in the `sms_logs` table. A payment remains recorded even if SMS delivery fails.
+- Configure `AT_USERNAME` and `AT_API_KEY` in the Render service Environment settings. `AT_SENDER_ID` is optional and must be approved by the provider.
+- Do not place API keys in GitHub, source files, or chat. Test with your own phone number before enabling member notifications.
