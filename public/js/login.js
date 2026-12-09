@@ -1,16 +1,1 @@
-document.getElementById('loginForm').onsubmit = function(e){
-  e.preventDefault();
-
-  const username = document.getElementById('username').value.trim();
-  const password = document.getElementById('password').value;
-
-  // Hardcoded admin credentials
-  const admin = {username: 'admin', password: '1234'};
-
-  if(username === admin.username && password === admin.password){
-    localStorage.setItem('isLoggedIn', 'true');
-    window.location.href = 'dashboard.html';
-  } else {
-    alert('Invalid username or password!');
-  }
-}
+const form=document.getElementById("loginForm");form.addEventListener("submit",async e=>{e.preventDefault();const message=document.getElementById("message");message.textContent="Signing in…";try{const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:document.getElementById("username").value.trim(),password:document.getElementById("password").value})});const data=await r.json();if(!r.ok)throw new Error(data.error||"Sign-in failed.");location.href="/dashboard.html"}catch(err){message.textContent=err.message}});fetch("/api/me").then(r=>{if(r.ok)location.href="/dashboard.html"}).catch(()=>{});
