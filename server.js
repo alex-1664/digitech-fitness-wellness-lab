@@ -158,6 +158,63 @@ function normalizeMember(input) {
   return { id, name, phone, emergencyName, emergencyPhone, plan, weight, regFee, membershipFee, photo };
 }
 
+async function sendRegistrationSms(member) {
+  const apiKey = process.env.AT_API_KEY;
+  const username = process.env.AT_USERNAME;
+  if (!apiKey || !username) {
+    return { sent: false, message: "SMS is not configured yet. Add AT_API_KEY and AT_USERNAME in Render." };
+  }
+
+  let phone = String(member.phone || "").replace(/[\\s()-]/g, "");
+  if (/^0[17]\\d{8}$/.test(phone)) phone = "+254" + phone.slice(1);
+  else if (/^254[17]\\d{8}$/.test(phone)) phone = "+" + phone;
+  else if (/^\\+254[17]\\d{8}$/.test(phone)) { /* already international */ }
+  else return { sent: false, message: "Member saved, but the phone number is not a valid Kenyan mobile number for SMS." };
+
+  const message = `Congratulations 🎉 dear ${member.name}!
+
+You have been successfully registered and added to the DigiTech Fitness & Wellness Gym online system.
+
+Welcome to DigiTech Fitness & Wellness Lab!
+
+Where Sweat Writes Success — Grind. Grow. Glow.`;
+
+  try {
+    const body = new URLSearchParams({
+      username,
+      to: phone,
+      message
+    });
+    if (process.env.AT_SENDER_ID) body.set("from", process.env.AT_SENDER_ID);
+
+    const response = await fetch("https://api.africastalking.com/version1/messaging", {
+      method: "POST",
+      headers: {
+        "apiKey": apiKey,
+        "Accept": "application/json",
+        "Content-Type": "application/x-www-form-urlencoded"
+      },
+      body,
+      signal: AbortSignal.timeout(15000)
+    });
+    const data = await response.json().catch(() => ({}));
+    const recipients = data && data.SMSMessageData && data.SMSMessageData.Recipients;
+    const recipient = Array.isArray(recipients)
+      ? recipients.find(item => String(item.number || "").replace(/\\s/g, "") === phone) || recipients[0]
+      : null;
+    const code = recipient && Number(recipient.statusCode);
+    if (response.ok && recipient && [100, 101, 102].includes(code)) {
+      return { sent: true, message: "Welcome SMS accepted by Africa's Talking (" + (recipient.status || "processed") + ")." };
+    }
+    const detail = recipient && recipient.status ? recipient.status : (data && data.SMSMessageData && data.SMSMessageData.Message) || "Provider rejected the request.";
+    console.error("Registration SMS was not accepted:", detail);
+    return { sent: false, message: "Member saved, but SMS was not accepted: " + String(detail).slice(0, 180) };
+  } catch (error) {
+    console.error("Registration SMS request failed:", error.message);
+    return { sent: false, message: "Member saved, but SMS service could not be reached." };
+  }
+}
+
 app.post(["/add-member", "/api/members"], requireAdmin, requireDatabase, async (req, res) => {
   let m;
   try { m = normalizeMember(req.body); }
@@ -169,7 +226,7 @@ app.post(["/add-member", "/api/members"], requireAdmin, requireDatabase, async (
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,CURRENT_DATE,$10,$11::jsonb) RETURNING *`,
       [m.id,m.name,m.phone,m.emergencyName,m.emergencyPhone,m.weight,m.plan,m.regFee,m.membershipFee,m.photo || null,JSON.stringify(weights)]
     );
-    res.status(201).json({ message: "Member saved successfully.", member: toMember(result.rows[0]) });
+    const sms = await sendRegistrationSms(m);\n    res.status(201).json({ message: "Member saved successfully.", member: toMember(result.rows[0]), smsSent: sms.sent, smsMessage: sms.message });
   } catch (error) {
     if (error.code === "23505") return res.status(409).json({ error: "A member with this ID or name already exists." });
     console.error("Member insert failed:", error.message);
