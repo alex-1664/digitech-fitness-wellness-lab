@@ -161,58 +161,46 @@ function normalizeMember(input) {
 }
 
 async function sendRegistrationSms(member) {
-  const apiKey = process.env.AT_API_KEY;
-  const username = process.env.AT_USERNAME;
-  if (!apiKey || !username) {
-    return { sent: false, message: "SMS is not configured yet. Add AT_API_KEY and AT_USERNAME in Render." };
+  const apiKey = process.env.MACRASMS_API_KEY;
+  const apiUrl = process.env.MACRASMS_API_URL || "https://sms.macrasms.com/api/v1/";
+  const senderId = process.env.MACRASMS_SENDER_ID;
+  if (!apiKey || !senderId) {
+    return { sent: false, message: "SMS is not configured yet. Add MACRASMS_API_KEY and MACRASMS_SENDER_ID in Render." };
   }
 
   let phone = String(member.phone || "").replace(/[\\s()-]/g, "");
-  if (/^0[17]\\d{8}$/.test(phone)) phone = "+254" + phone.slice(1);
-  else if (/^254[17]\\d{8}$/.test(phone)) phone = "+" + phone;
-  else if (/^\\+254[17]\\d{8}$/.test(phone)) { /* already international */ }
-  else return { sent: false, message: "Member saved, but the phone number is not a valid Kenyan mobile number for SMS." };
+  if (/^0[17]\\d{8}$/.test(phone)) phone = "254" + phone.slice(1);
+  else if (/^\\+254[17]\\d{8}$/.test(phone)) phone = phone.slice(1);
+  else if (!/^254[17]\\d{8}$/.test(phone)) {
+    return { sent: false, message: "Member saved, but the phone number is not a valid Kenyan mobile number for SMS." };
+  }
 
-  const message = `Congratulations 🎉 dear ${member.name}!
-
-You have been successfully registered and added to the DigiTech Fitness & Wellness Gym online system.
-
-Welcome to DigiTech Fitness & Wellness Lab!
-
-Where Sweat Writes Success — Grind. Grow. Glow.`;
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : hour < 21 ? "Good evening" : "Good night";
+  const message = `${greeting} ${member.name}, we have received your registration at DigiTech Fitness & Wellness Lab. Welcome! Where Sweat Writes Success — Grind. Grow. Glow.`;
 
   try {
-    const body = new URLSearchParams({
-      username,
-      to: phone,
-      message
-    });
-    if (process.env.AT_SENDER_ID) body.set("from", process.env.AT_SENDER_ID);
-
-    const response = await fetch("https://api.africastalking.com/version1/messaging", {
+    const response = await fetch(apiUrl, {
       method: "POST",
       headers: {
-        "apiKey": apiKey,
+        "Authorization": "Bearer " + apiKey,
+        "X-Sender-Id": senderId,
         "Accept": "application/json",
-        "Content-Type": "application/x-www-form-urlencoded"
+        "Content-Type": "application/json"
       },
-      body,
+      body: JSON.stringify({ recipients: [phone], message_text: message }),
       signal: AbortSignal.timeout(15000)
     });
     const data = await response.json().catch(() => ({}));
-    const recipients = data && data.SMSMessageData && data.SMSMessageData.Recipients;
-    const recipient = Array.isArray(recipients)
-      ? recipients.find(item => String(item.number || "").replace(/\\s/g, "") === phone) || recipients[0]
-      : null;
-    const code = recipient && Number(recipient.statusCode);
-    if (response.ok && recipient && [100, 101, 102].includes(code)) {
-      return { sent: true, message: "Welcome SMS accepted by Africa's Talking (" + (recipient.status || "processed") + ")." };
+    if (response.ok && data && data.success === true) {
+      const sandboxNote = data.sandbox ? " (sandbox test only; no real SMS was sent)" : "";
+      return { sent: true, message: "MacraSMS accepted the message" + sandboxNote + "." , messageId: data.message_id || null };
     }
-    const detail = recipient && recipient.status ? recipient.status : (data && data.SMSMessageData && data.SMSMessageData.Message) || "Provider rejected the request.";
-    console.error("Registration SMS was not accepted:", detail);
+    const detail = data && data.error ? data.error : "Provider rejected the request.";
+    console.error("MacraSMS registration SMS was not accepted:", detail);
     return { sent: false, message: "Member saved, but SMS was not accepted: " + String(detail).slice(0, 180) };
   } catch (error) {
-    console.error("Registration SMS request failed:", error.message);
+    console.error("MacraSMS registration SMS request failed:", error.message);
     return { sent: false, message: "Member saved, but SMS service could not be reached." };
   }
 }
