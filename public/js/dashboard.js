@@ -61,7 +61,10 @@ if (addForm) {
       if (typeof window.closeAddModal === "function") window.closeAddModal();
       if (typeof window.render === "function") window.render();
       addForm.reset();
-      alert("Member saved successfully.");
+      const smsStatus = result.smsSent
+        ? (result.smsMessage || "SMS request accepted by MacraSMS.")
+        : (result.smsMessage || "SMS was not sent.");
+      alert("SUCCESS: " + result.member.name + " has been registered successfully.\\n\\nMember ID: " + result.member.id + "\\n\\nSMS status: " + smsStatus);
     } catch (error) {
       alert(error.message || "Could not save member.");
     } finally {
