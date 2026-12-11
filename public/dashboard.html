@@ -1,37 +1,98 @@
-<!-- ADD MEMBER MODAL (VERTICAL + PHOTO) -->
-<div id="addModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center">
-  <div class="bg-white p-6 rounded w-full max-w-md overflow-y-auto max-h-[90vh]">
-
-    <h2 class="text-xl font-bold mb-4 text-center">➕ Register Member</h2>
-
-    <form id="addForm" class="flex flex-col gap-3">
-
-      <input id="name" placeholder="Full Name" class="border p-3 rounded w-full" required>
-      <input id="id" placeholder="ID Number" class="border p-3 rounded w-full" required>
-      <input id="phone" placeholder="Phone Number" class="border p-3 rounded w-full" required>
-
-      <input id="emergencyName" placeholder="Emergency Contact Name" class="border p-3 rounded w-full" required>
-      <input id="emergencyPhone" placeholder="Emergency Contact Phone" class="border p-3 rounded w-full" required>
-
-      <input id="weight" type="number" placeholder="Weight (kg)" class="border p-3 rounded w-full" required>
-
-      <!-- ✅ NEW PHOTO FIELD -->
-      <input id="photo" type="file" accept="image/*" class="border p-3 rounded w-full">
-
-      <select id="plan" class="border p-3 rounded w-full">
-        <option>Daily</option>
-        <option>Weekly</option>
-        <option>Monthly</option>
-      </select>
-
-      <input id="regFee" type="number" placeholder="Registration Fee" class="border p-3 rounded w-full">
-      <input id="membershipFee" type="number" placeholder="Membership Fee" class="border p-3 rounded w-full">
-
-      <div class="flex justify-between mt-3">
-        <button type="button" onclick="closeAddModal()" class="bg-gray-400 px-4 py-2 rounded w-1/2 mr-2">Cancel</button>
-        <button type="submit" class="bg-green-500 text-white px-4 py-2 rounded w-1/2">Save Member</button>
-      </div>
-
-    </form>
-  </div>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DigiTech Gym Admin Dashboard</title>
+<style>
+:root{--orange:#f47721;--ink:#202735;--muted:#687386;--line:#e7eaf0;--bg:#f5f6f8}
+*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:var(--bg);color:var(--ink)}
+.app{min-height:100vh;display:grid;grid-template-columns:245px 1fr}.side{background:#202735;color:white;padding:22px 16px;display:flex;flex-direction:column;gap:18px}
+.brand{font-weight:800;font-size:18px;line-height:1.35}.brand small{display:block;color:#ffbd8a;font-size:11px;font-weight:500;margin-top:5px}
+nav{display:grid;gap:7px}nav button{background:transparent;color:#dbe0e8;text-align:left;padding:12px;border-radius:9px;font-size:14px}nav button.active,nav button:hover{background:var(--orange);color:white}
+.side-foot{margin-top:auto;color:#aeb6c3;font-size:12px;line-height:1.5}
+main{min-width:0;padding:26px;max-width:1500px;width:100%;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:22px}.top h1{font-size:25px;margin:0}.sub{color:var(--muted);font-size:13px;margin-top:6px}
+button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange);color:#fff;padding:11px 15px;border-radius:8px}.secondary{background:#fff;border:1px solid var(--line);padding:9px 12px;border-radius:8px;color:var(--ink)}.danger{background:#fff0ed;color:#b93825;padding:8px 10px;border-radius:7px}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:20px}.card,.panel{background:white;border:1px solid var(--line);border-radius:13px;padding:17px;box-shadow:0 2px 8px #1d29390a}
+.metric-label{font-size:12px;color:var(--muted)}.metric{font-size:25px;font-weight:800;margin-top:9px}.metric-note{font-size:11px;color:var(--muted);margin-top:5px}
+.panel{margin-bottom:17px}.panel h2{font-size:17px;margin:0 0 14px}.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}.toolbar input,.toolbar select,.field input,.field select{padding:11px;border:1px solid var(--line);border-radius:8px;width:100%;font-size:14px;background:white}.toolbar input{max-width:340px}
+.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:700px;font-size:13px}th,td{text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--muted);font-size:11px;text-transform:uppercase;background:#fafbfc}
+.badge{padding:5px 8px;border-radius:20px;font-size:11px;background:#edf7ef;color:#28733b}.badge.warn{background:#fff4e5;color:#a75c00}.badge.expired{background:#ffeded;color:#b42318}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:15px}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.field label{display:block;font-size:12px;color:var(--muted);margin:0 0 6px}.field.full{grid-column:1/-1}.actions{display:flex;gap:8px;flex-wrap:wrap}.section{display:none}.section.active{display:block}.notice{padding:11px 13px;background:#fff8ed;border:1px solid #ffe0bd;border-radius:9px;color:#81501d;font-size:13px;margin-bottom:14px}
+.empty{padding:28px;text-align:center;color:var(--muted)}.hidden{display:none!important}
+.modal{position:fixed;inset:0;background:#12172299;display:flex;align-items:center;justify-content:center;padding:15px;z-index:5}.modal-box{background:white;width:min(650px,100%);max-height:92vh;overflow:auto;border-radius:15px;padding:22px}.modal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}.modal-head h2{margin:0;font-size:19px}
+#toast{position:fixed;bottom:18px;right:18px;background:#202735;color:white;padding:13px 17px;border-radius:9px;display:none;max-width:90vw;z-index:8}
+@media(max-width:900px){.app{grid-template-columns:1fr}.side{padding:14px}.brand{font-size:16px}nav{display:flex;overflow:auto}nav button{white-space:nowrap;padding:10px}.side-foot{display:none}main{padding:16px}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.top{align-items:flex-start;flex-direction:column}.top h1{font-size:22px}.grid2,.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}.cards{gap:9px}.card{padding:13px}.metric{font-size:21px}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside class="side">
+<div class="brand">🏋️ DigiTech Fitness<small>WELLNESS LAB · ISHIARA BRANCH</small></div>
+<nav>
+<button class="active" data-page="overview">▦ &nbsp; Overview</button>
+<button data-page="members">♙ &nbsp; Members</button>
+<button data-page="register">＋ &nbsp; New registration</button>
+<button data-page="payments">KSh &nbsp; Payments</button>
+<button data-page="attendance">◷ &nbsp; Attendance</button>
+<button data-page="reports">▤ &nbsp; Reports</button>
+</nav>
+<div class="side-foot">Where Sweat Writes Success<br><b>Grind. Grow. Glow.</b><br><br>Admin workspace</div>
+</aside>
+<main>
+<header class="top"><div><h1 id="pageTitle">Dashboard overview</h1><div class="sub" id="todayLabel">DigiTech Fitness & Wellness Lab</div></div><button class="secondary" id="logoutBtn">Log out</button></header>
+<section class="section active" id="page-overview">
+<div class="cards">
+<div class="card"><div class="metric-label">Total registered members</div><div class="metric" id="totalMembers">—</div><div class="metric-note">All member records</div></div>
+<div class="card"><div class="metric-label">Active memberships</div><div class="metric" id="activeMembers">—</div><div class="metric-note">Not expired / expiry not yet set</div></div>
+<div class="card"><div class="metric-label">Registration fees recorded</div><div class="metric" id="regTotal">KSh 0</div><div class="metric-note">From member records</div></div>
+<div class="card"><div class="metric-label">Membership fees recorded</div><div class="metric" id="membershipTotal">KSh 0</div><div class="metric-note">From member records</div></div>
 </div>
+<div class="grid2">
+<div class="panel"><h2>Membership status</h2><div id="statusSummary" class="empty">Loading…</div></div>
+<div class="panel"><h2>Quick actions</h2><div class="actions"><button class="primary" data-go="register">Register member</button><button class="secondary" data-go="payments">Record payment</button><button class="secondary" data-go="attendance">Mark attendance</button></div></div>
+</div>
+<div class="panel"><h2>Recently registered members</h2><div class="table-wrap"><table><thead><tr><th>Member</th><th>Member ID</th><th>Phone</th><th>Plan</th><th>Registered</th></tr></thead><tbody id="recentBody"></tbody></table></div></div>
+</section>
+<section class="section" id="page-members">
+<div class="panel"><h2>Member directory</h2><div class="toolbar"><input id="memberSearch" placeholder="Search name, member ID or phone"><select id="statusFilter"><option value="">All statuses</option><option value="active">Active</option><option value="expired">Expired</option></select><button class="primary" data-go="register">＋ Register member</button></div><div class="table-wrap"><table><thead><tr><th>Name</th><th>Member ID</th><th>Phone</th><th>Plan</th><th>Weight</th><th>Expiry</th><th>Status</th></tr></thead><tbody id="membersBody"></tbody></table></div></div>
+</section>
+<section class="section" id="page-register">
+<div class="panel"><h2>Register a new member</h2><div class="notice">Registration fee is separate from the gym membership fee. Standard fees: registration KSh 400; daily KSh 100; weekly KSh 600; monthly KSh 2,000.</div>
+<form id="memberForm" class="form-grid">
+<div class="field"><label>Full name</label><input id="mName" required></div><div class="field"><label>National ID / Member ID</label><input id="mId" required></div>
+<div class="field"><label>Phone number</label><input id="mPhone" placeholder="07XXXXXXXX" required></div><div class="field"><label>Weight (kg)</label><input id="mWeight" type="number" min="1" step="0.1" required></div>
+<div class="field"><label>Emergency contact name</label><input id="mEmergencyName" required></div><div class="field"><label>Emergency contact phone</label><input id="mEmergencyPhone" required></div>
+<div class="field"><label>Membership plan</label><select id="mPlan"><option value="Daily">Daily — KSh 100</option><option value="Weekly">Weekly — KSh 600</option><option value="Monthly">Monthly — KSh 2,000</option></select></div>
+<div class="field"><label>Registration fee paid (KSh)</label><input id="mRegFee" type="number" min="0" value="400"></div>
+<div class="field"><label>Membership fee paid (KSh)</label><input id="mMembershipFee" type="number" min="0" value="100"></div>
+<div class="field full actions"><button class="primary" type="submit" id="saveMemberBtn">Save member</button><button class="secondary" type="reset">Clear form</button></div>
+</form><p class="sub" id="registrationStatus"></p></div>
+</section>
+<section class="section" id="page-payments">
+<div class="grid2">
+<div class="panel"><h2>Record a payment</h2><form id="paymentForm" class="form-grid">
+<div class="field full"><label>Member</label><select id="pMember" required><option value="">Select member</option></select></div>
+<div class="field"><label>Payment type</label><select id="pType"><option value="membership">Gym membership</option><option value="registration">Registration</option><option value="other">Other</option></select></div>
+<div class="field"><label>Amount (KSh)</label><input id="pAmount" type="number" min="1" required></div>
+<div class="field"><label>Payment method</label><select id="pMethod"><option>Cash</option><option>M-Pesa</option><option>Bank</option><option>Other</option></select></div>
+<div class="field"><label>Transaction reference (optional)</label><input id="pReference"></div>
+<div class="field full"><button class="primary" type="submit">Save payment</button></div></form><p class="sub">Payment confirmation SMS is sent only when MacraSMS credentials and sender ID are configured.</p></div>
+<div class="panel"><h2>Payment totals</h2><div class="metric" id="paymentTotal">KSh 0</div><div class="metric-note">Payments recorded in the new payment ledger</div><div class="sub" id="paymentCount">0 transactions</div></div>
+</div>
+<div class="panel"><h2>Recent payments</h2><div class="table-wrap"><table><thead><tr><th>Date</th><th>Member</th><th>Type</th><th>Method</th><th>Amount</th><th>Reference</th></tr></thead><tbody id="paymentsBody"></tbody></table></div></div>
+</section>
+<section class="section" id="page-attendance">
+<div class="grid2"><div class="panel"><h2>Member check-in / check-out</h2><form id="attendanceForm" class="form-grid"><div class="field full"><label>Member</label><select id="aMember" required><option value="">Select member</option></select></div><div class="field full actions"><button class="primary" type="submit">Check in</button><button class="secondary" type="button" id="checkoutBtn">Check out</button></div></form><p class="sub">Duplicate open check-ins are blocked. Expired memberships are blocked when an expiry date exists.</p></div>
+<div class="panel"><h2>Today's attendance</h2><div class="metric" id="todayAttendance">0</div><div class="metric-note">Check-in records today</div></div></div>
+<div class="panel"><h2>Attendance history</h2><div class="table-wrap"><table><thead><tr><th>Date</th><th>Member</th><th>Member ID</th><th>Check-in</th><th>Check-out</th></tr></thead><tbody id="attendanceBody"></tbody></table></div></div>
+</section>
+<section class="section" id="page-reports">
+<div class="cards"><div class="card"><div class="metric-label">Total members</div><div class="metric" id="rMembers">0</div></div><div class="card"><div class="metric-label">Registration fees</div><div class="metric" id="rReg">KSh 0</div></div><div class="card"><div class="metric-label">Membership fees</div><div class="metric" id="rMembership">KSh 0</div></div><div class="card"><div class="metric-label">Payment ledger</div><div class="metric" id="rPayments">KSh 0</div></div></div>
+<div class="panel"><h2>Member and fee report</h2><button class="secondary" id="exportMembers">Export members CSV</button> <button class="secondary" id="exportPayments">Export payments CSV</button><p class="sub">Member fee totals reflect the fee amounts stored on each member record. The payment ledger tracks transactions entered from the Payments page after this upgrade.</p></div>
+</section>
+</main></div>
+<div class="modal hidden" id="editModal"><div class="modal-box"><div class="modal-head"><h2>Edit member</h2><button class="secondary" id="closeEdit">Close</button></div><form id="editForm" class="form-grid"><input type="hidden" id="eId"><div class="field"><label>Name</label><input id="eName" required></div><div class="field"><label>Phone</label><input id="ePhone" required></div><div class="field"><label>Emergency name</label><input id="eEmergencyName" required></div><div class="field"><label>Emergency phone</label><input id="eEmergencyPhone" required></div><div class="field"><label>Weight kg</label><input id="eWeight" type="number" step="0.1" required></div><div class="field"><label>Plan</label><select id="ePlan"><option>Daily</option><option>Weekly</option><option>Monthly</option></select></div><div class="field"><label>Registration fee</label><input id="eRegFee" type="number" min="0"></div><div class="field"><label>Membership fee</label><input id="eMembershipFee" type="number" min="0"></div><div class="field full"><button class="primary" type="submit">Update member</button></div></form></div></div>
+<div id="toast"></div>
+<script src="js/admin-dashboard.js?v=1"></script>
+</body></html>
