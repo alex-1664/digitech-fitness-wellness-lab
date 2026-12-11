@@ -569,7 +569,8 @@ app.post("/api/attendance/check-in", requireAdmin, requireDatabase, async (req,r
   try {
     const member=await pool.query("SELECT member_id,expires_on FROM members WHERE member_id=$1",[memberId]);
     if(!member.rowCount) return res.status(404).json({error:"Member not found."});
-    if(member.rows[0].expires_on && new Date(member.rows[0].expires_on+"T00:00:00")<new Date(new Date().toISOString().slice(0,10)+"T00:00:00")) return res.status(403).json({error:"Membership has expired. Record a renewal payment first."});
+    const expiry=await pool.query("SELECT ($1::date < (NOW() AT TIME ZONE 'Africa/Nairobi')::date) AS expired",[member.rows[0].expires_on]);
+    if(expiry.rows[0].expired) return res.status(403).json({error:"Membership has expired. Record a renewal payment first."});
     const client=await pool.connect();
     try {
       await client.query("BEGIN");
@@ -587,7 +588,7 @@ app.post("/api/attendance/check-in", requireAdmin, requireDatabase, async (req,r
 app.post("/api/attendance/check-out", requireAdmin, requireDatabase, async (req,res) => {
   const memberId=String(req.body.memberId||"").trim();
   try {
-    const result=await pool.query("UPDATE attendance SET check_out=NOW() WHERE id=(SELECT id FROM attendance WHERE member_id=$1 AND check_out IS NULL AND check_in::date=CURRENT_DATE ORDER BY check_in DESC LIMIT 1) RETURNING id,member_id AS \"memberId\",check_in AS \"checkIn\",check_out AS \"checkOut\"",[memberId]);
+    const result=await pool.query("UPDATE attendance SET check_out=NOW() WHERE id=(SELECT id FROM attendance WHERE member_id=$1 AND check_out IS NULL AND (check_in AT TIME ZONE 'Africa/Nairobi')::date=(NOW() AT TIME ZONE 'Africa/Nairobi')::date ORDER BY check_in DESC LIMIT 1) RETURNING id,member_id AS \"memberId\",check_in AS \"checkIn\",check_out AS \"checkOut\"",[memberId]);
     if(!result.rowCount) return res.status(404).json({error:"No open check-in found for this member today."});
     res.json({message:"Check-out recorded.",attendance:result.rows[0]});
   } catch(error) { console.error("Check-out failed:",error.message); res.status(500).json({error:"Could not record check-out."}); }
