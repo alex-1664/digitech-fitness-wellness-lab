@@ -1,0 +1,10 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+
+# Dependencies and runtime
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+.DS_Store
