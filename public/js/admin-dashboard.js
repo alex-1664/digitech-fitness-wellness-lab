@@ -28,6 +28,14 @@
   function isExpired(m){return Boolean(m.expiresOn && new Date(m.expiresOn+"T00:00:00") < new Date(new Date().toISOString().slice(0,10)+"T00:00:00"));}
   function status(m){return isExpired(m)?"Expired":m.expiresOn?"Active":"Expiry not set";}
   function badge(m){return isExpired(m)?'<span class="badge expired">Expired</span>':m.expiresOn?'<span class="badge">Active</span>':'<span class="badge warn">Not set</span>';}
+  let planChart = null, revenueChart = null;
+  function renderCharts(){
+    if(!window.Chart) return;
+    const planCounts = ["Daily","Weekly","Monthly"].map(plan=>members.filter(m=>m.plan===plan).length);
+    const planCanvas=$("planChart"), revenueCanvas=$("revenueChart");
+    if(planCanvas){ if(planChart) planChart.destroy(); planChart=new Chart(planCanvas,{type:"doughnut",data:{labels:["Daily","Weekly","Monthly"],datasets:[{data:planCounts,backgroundColor:["#f47721","#263447","#f6bd60"],borderWidth:0}]},options:{responsive:true,plugins:{legend:{position:"bottom"}}}}); }
+    if(revenueCanvas){ const totals={}; payments.forEach(p=>{const d=new Date(p.paidAt);const key=d.toLocaleDateString("en-KE",{month:"short",day:"numeric"});totals[key]=(totals[key]||0)+Number(p.amount||0);}); const labels=Object.keys(totals).slice(-7); if(revenueChart) revenueChart.destroy(); revenueChart=new Chart(revenueCanvas,{type:"bar",data:{labels,datasets:[{label:"Payments (Ksh)",data:labels.map(k=>totals[k]),backgroundColor:"#f47721",borderRadius:6}]},options:{responsive:true,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}}}); }
+  }
   function renderOverview(){
     $("totalMembers").textContent=members.length;
     $("activeMembers").textContent=members.filter(m=>!isExpired(m)).length;
@@ -39,7 +47,7 @@
     $("rMembers").textContent=members.length;
     $("rReg").textContent=money(members.reduce((n,m)=>n+Number(m.regFee||0),0));
     $("rMembership").textContent=money(members.reduce((n,m)=>n+Number(m.membershipFee||0),0));
-    $("rPayments").textContent=money(payments.reduce((n,p)=>n+Number(p.amount||0),0));
+    $("rPayments").textContent=money(payments.reduce((n,p)=>n+Number(p.amount||0),0));\n    renderCharts();
   }
   function renderMembers(){
     const q=$("memberSearch").value.trim().toLowerCase(), filter=$("statusFilter").value;
