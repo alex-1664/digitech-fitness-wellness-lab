@@ -158,6 +158,7 @@ function toMember(row) {
     membershipFee: Number(row.membership_fee),
     amount: Number(row.membership_fee),
     regDate: row.reg_date,
+    expiresOn: row.expires_on || null,
     photo: row.photo || "",
     weights: row.weights || []
   };
@@ -233,8 +234,8 @@ app.post(["/add-member", "/api/members"], requireAdmin, requireDatabase, async (
   const weights = Array.isArray(req.body.weights) ? req.body.weights : [{ date: new Date().toISOString().slice(0, 10), weight: m.weight }];
   try {
     const result = await pool.query(
-      `INSERT INTO members (member_id,name,phone,emergency_name,emergency_phone,weight,plan,registration_fee,membership_fee,reg_date,photo,weights)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,CURRENT_DATE,$10,$11::jsonb) RETURNING *`,
+      `INSERT INTO members (member_id,name,phone,emergency_name,emergency_phone,weight,plan,registration_fee,membership_fee,reg_date,photo,weights,expires_on)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,CURRENT_DATE,$10,$11::jsonb,CASE WHEN $9 > 0 THEN CURRENT_DATE + CASE $7 WHEN 'Daily' THEN 1 WHEN 'Weekly' THEN 7 ELSE 30 END ELSE NULL END) RETURNING *`,
       [m.id,m.name,m.phone,m.emergencyName,m.emergencyPhone,m.weight,m.plan,m.regFee,m.membershipFee,m.photo || null,JSON.stringify(weights)]
     );
     const sms = await sendRegistrationSms(m);
