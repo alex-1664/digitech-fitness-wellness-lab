@@ -11,8 +11,24 @@
 <div class="footer">Grind. Grow. Glow. · DigiTech Fitness & Wellness Lab</div>
 </main><script>
 const form=document.getElementById("checkinForm"),btn=document.getElementById("submitBtn"),statusBox=document.getElementById("status");
-form.addEventListener("submit",async event=>{event.preventDefault();btn.disabled=true;btn.textContent="Submitting…";statusBox.className="status";statusBox.textContent="";
-try{const response=await fetch("/api/attendance/self-check-in",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({memberId:document.getElementById("memberId").value.trim()})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Attendance could not be recorded.");statusBox.className="status ok";statusBox.innerHTML="<div style=\"font-size:34px;font-weight:900;text-align:center;margin-bottom:8px\">✓</div><div style=\"font-size:18px;font-weight:900;text-align:center\">Successfully submitted attendance</div><div id=\"successName\" style=\"text-align:center;margin-top:6px\"></div>";document.getElementById("successName").textContent="Welcome, "+(data.name||"DigiTech member")+"!";form.reset();}
-catch(error){statusBox.className="status error";statusBox.textContent=error.message;}
-finally{btn.disabled=false;btn.textContent="Submit my attendance";}});
+form.addEventListener("submit",async event=>{
+ event.preventDefault();btn.disabled=true;btn.textContent="Submitting…";statusBox.className="status";statusBox.textContent="";
+ try{
+  const response=await fetch("/api/attendance/self-check-in",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({memberId:document.getElementById("memberId").value.trim()})});
+  const data=await response.json().catch(()=>({}));
+  if(response.status===409 && data.duplicate){
+   statusBox.className="status ok";
+   statusBox.innerHTML="<div style=\"font-size:34px;font-weight:900;text-align:center;margin-bottom:8px\">✓</div><div style=\"font-size:18px;font-weight:900;text-align:center\"></div><div style=\"text-align:center;margin-top:6px\"></div>";
+   statusBox.children[1].textContent="Already checked in today";
+   statusBox.children[2].textContent=(data.name||"DigiTech member")+", "+data.message;
+   form.reset();return;
+  }
+  if(!response.ok)throw new Error(data.error||"Attendance could not be recorded.");
+  statusBox.className="status ok";
+  statusBox.innerHTML="<div style=\"font-size:34px;font-weight:900;text-align:center;margin-bottom:8px\">✓</div><div style=\"font-size:18px;font-weight:900;text-align:center\">Successfully submitted attendance</div><div id=\"successName\" style=\"text-align:center;margin-top:6px\"></div>";
+  document.getElementById("successName").textContent="Welcome, "+(data.name||"DigiTech member")+"!";
+  form.reset();
+ }catch(error){statusBox.className="status error";statusBox.textContent=error.message;}
+ finally{btn.disabled=false;btn.textContent="Submit my attendance";}
+});
 </script></body></html>
