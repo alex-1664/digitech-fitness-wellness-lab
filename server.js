@@ -232,24 +232,32 @@ app.post(["/add-member", "/api/members"], requireAdmin, requireDatabase, async (
   try { m = normalizeMember(req.body); }
   catch (error) { return res.status(400).json({ error: error.message }); }
   const weights = Array.isArray(req.body.weights) ? req.body.weights : [{ date: new Date().toISOString().slice(0, 10), weight: m.weight }];
+  const client = await pool.connect();
   try {
-    const result = await pool.query(
+    await client.query("BEGIN");
+    const result = await client.query(
       `INSERT INTO members (member_id,name,phone,emergency_name,emergency_phone,weight,plan,registration_fee,membership_fee,reg_date,photo,weights,expires_on)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,CURRENT_DATE,$10,$11::jsonb,CASE WHEN $9 > 0 THEN CURRENT_DATE + CASE $7 WHEN 'Daily' THEN 1 WHEN 'Weekly' THEN 7 ELSE 30 END ELSE NULL END) RETURNING *`,
       [m.id,m.name,m.phone,m.emergencyName,m.emergencyPhone,m.weight,m.plan,m.regFee,m.membershipFee,m.photo || null,JSON.stringify(weights)]
     );
+    if (m.regFee > 0) await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference) VALUES($1,$2,'registration','Opening balance','Registration at sign-up')",[m.id,m.regFee]);
+    if (m.membershipFee > 0) await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference) VALUES($1,$2,'membership','Opening balance','Membership at sign-up')",[m.id,m.membershipFee]);
+    await client.query("COMMIT");
     const sms = await sendRegistrationSms(m);
     const responsePayload = {
-      message: "Member saved successfully.",
+      message: "Member saved successfully in PostgreSQL.",
       member: toMember(result.rows[0]),
       smsSent: Boolean(sms.sent),
       smsMessage: String(sms.message || "")
     };
     return res.status(201).json(responsePayload);
   } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
     if (error.code === "23505") return res.status(409).json({ error: "A member with this ID or name already exists." });
     console.error("Member insert failed:", error.message);
     res.status(500).json({ error: "Could not save this member. Please try again." });
+  } finally {
+    client.release();
   }
 });
 
