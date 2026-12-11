@@ -356,7 +356,7 @@ app.post("/api/payments", requireAdmin, requireDatabase, async (req,res) => {
     const found=await client.query("SELECT * FROM members WHERE member_id=$1 FOR UPDATE",[memberId]);
     if(!found.rowCount){ await client.query("ROLLBACK"); return res.status(404).json({error:"Member not found."}); }
     const member=found.rows[0];
-    const saved=await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference) VALUES($1,$2,$3,$4,$5) RETURNING id,member_id AS \"memberId\",amount,payment_type AS \"paymentType\",method,reference,paid_at AS \"paidAt\",[memberId,amount,paymentType,method,reference]);
+    const saved=await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference) VALUES($1,$2,$3,$4,$5) RETURNING id,member_id AS \"memberId\",amount,payment_type AS \"paymentType\",method,reference,paid_at AS \"paidAt\"",[memberId,amount,paymentType,method,reference]);
     if(paymentType==="registration") await client.query("UPDATE members SET registration_fee=registration_fee+$2,updated_at=NOW() WHERE member_id=$1",[memberId,amount]);
     if(paymentType==="membership") {
       const days=member.plan==="Daily"?1:member.plan==="Weekly"?7:30;
@@ -388,7 +388,7 @@ app.post("/api/attendance/check-in", requireAdmin, requireDatabase, async (req,r
     if(member.rows[0].expires_on && new Date(member.rows[0].expires_on+"T00:00:00")<new Date(new Date().toISOString().slice(0,10)+"T00:00:00")) return res.status(403).json({error:"Membership has expired. Record a renewal payment first."});
     const existing=await pool.query("SELECT id FROM attendance WHERE member_id=$1 AND check_out IS NULL AND check_in::date=CURRENT_DATE",[memberId]);
     if(existing.rowCount) return res.status(409).json({error:"This member is already checked in today."});
-    const saved=await pool.query("INSERT INTO attendance(member_id) VALUES($1) RETURNING id,member_id AS \"memberId\",check_in AS \"checkIn\",check_out AS \"checkOut\",[memberId]);
+    const saved=await pool.query("INSERT INTO attendance(member_id) VALUES($1) RETURNING id,member_id AS \"memberId\",check_in AS \"checkIn\",check_out AS \"checkOut\"",[memberId]);
     res.status(201).json({message:"Check-in recorded.",attendance:saved.rows[0]});
   } catch(error) { console.error("Check-in failed:",error.message); res.status(500).json({error:"Could not record check-in."}); }
 });
