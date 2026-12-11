@@ -60,7 +60,7 @@ function registerFinanceShopRoutes(app,pool,requireAdmin,requireDatabase) {
   app.get("/api/finance/report",requireAdmin,requireDatabase,async(req,res)=>{
     let range; try{range=monthBounds(req.query.month);}catch(e){return res.status(400).json({error:e.message});}
     try{
-      const [income,attendance,expenses,shop,stock]=await Promise.all([
+      const [income,attendance,expenses,expenseEntries,shop,stock]=await Promise.all([
         pool.query("SELECT payment_type AS \"paymentType\",COALESCE(plan_at_payment,'Unknown') AS plan,COUNT(*)::int AS transactions,COALESCE(SUM(amount),0)::numeric(12,2) AS total FROM payments WHERE (paid_at AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date < $2::date GROUP BY payment_type,plan_at_payment ORDER BY payment_type,plan_at_payment",[range.start,range.end]),
         pool.query(`
           SELECT d.day::date::text AS date,COALESCE(a.people,0)::int AS attendance,
@@ -74,6 +74,7 @@ function registerFinanceShopRoutes(app,pool,requireAdmin,requireDatabase) {
           ORDER BY d.day
         `,[range.start,range.end]),
         pool.query("SELECT category,COUNT(*)::int AS entries,SUM(amount)::numeric(12,2) AS total FROM gym_expenses WHERE expense_date >= $1::date AND expense_date < $2::date GROUP BY category ORDER BY category",[range.start,range.end]),
+        pool.query("SELECT id,category,description,amount,payment_method AS \\"paymentMethod\\",reference,expense_date AS \\"expenseDate\\" FROM gym_expenses WHERE expense_date >= $1::date AND expense_date < $2::date ORDER BY expense_date DESC,id DESC",[range.start,range.end]),
         pool.query("SELECT COUNT(*)::int AS sales,COALESCE(SUM(total_amount),0)::numeric(12,2) AS revenue,COALESCE(SUM(total_cost),0)::numeric(12,2) AS cost FROM shop_sales WHERE (sold_at AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (sold_at AT TIME ZONE 'Africa/Nairobi')::date < $2::date",[range.start,range.end]),
         pool.query("SELECT COALESCE(SUM(total_cost),0)::numeric(12,2) AS total FROM shop_stock_movements WHERE movement_type='purchase' AND (moved_at AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (moved_at AT TIME ZONE 'Africa/Nairobi')::date < $2::date",[range.start,range.end])
       ]);
@@ -87,7 +88,7 @@ function registerFinanceShopRoutes(app,pool,requireAdmin,requireDatabase) {
       const expenseTotal=sum(expenses.rows),stockPurchases=Number(stock.rows[0].total||0);
       const memberRevenue=daily+weekly+monthly+registration+other,revenue=memberRevenue+shopRevenue;
       res.json({month:range.month,income:{daily,weekly,monthly,registration,other,shop:shopRevenue,total:revenue},
-        attendance:attendance.rows,expenses:expenses.rows,expenseTotal,
+        attendance:attendance.rows,expenses:expenses.rows,expenseEntries:expenseEntries.rows,expenseTotal,
         shop:{sales:Number(shop.rows[0].sales),revenue:shopRevenue,cost:shopCost,profit:shopRevenue-shopCost},
         stockPurchases,profit:revenue-shopCost-expenseTotal,cashflow:revenue-expenseTotal-stockPurchases});
     }catch(e){console.error("Finance report failed:",e.message);res.status(500).json({error:"Could not generate the financial report."});}
