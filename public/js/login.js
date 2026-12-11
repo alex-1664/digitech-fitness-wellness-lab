@@ -1,35 +1,6 @@
-const loginForm = document.getElementById("loginForm");
-if (loginForm) {
-  loginForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const button = loginForm.querySelector('button[type="submit"], button');
-    const username = document.getElementById("username").value.trim();
-    const password = document.getElementById("password").value;
-    const oldMessage = document.getElementById("loginMessage");
-    if (oldMessage) oldMessage.remove();
-    if (button) button.disabled = true;
-
-    try {
-      const response = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({ username, password })
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || "Login failed. Please try again.");
-      window.location.replace(result.redirect || "/dashboard.html");
-    } catch (error) {
-      const message = document.createElement("p");
-      message.id = "loginMessage";
-      message.setAttribute("role", "alert");
-      message.style.color = "#b42318";
-      message.style.marginTop = "12px";
-      message.textContent = error.message || "Unable to sign in. Check your connection.";
-      loginForm.appendChild(message);
-      document.getElementById("password").value = "";
-    } finally {
-      if (button) button.disabled = false;
-    }
-  });
-}
+const loginForm=document.getElementById("loginForm");
+if(loginForm){loginForm.addEventListener("submit",async e=>{e.preventDefault();const btn=loginForm.querySelector("button[type=submit]");btn.disabled=true;const msg=document.getElementById("loginMessage");msg.textContent="";try{const r=await fetch("/api/auth/login",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({username:document.getElementById("username").value.trim(),password:document.getElementById("password").value})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"Login failed.");location.replace(d.redirect||"/dashboard.html");}catch(err){msg.textContent=err.message;document.getElementById("password").value="";}finally{btn.disabled=false;}});}
+const resetPanel=document.getElementById("resetPanel"),loginPanel=document.getElementById("loginPanel");
+document.getElementById("showReset")?.addEventListener("click",()=>{loginPanel.classList.add("hidden");resetPanel.classList.remove("hidden");});
+document.getElementById("backLogin")?.addEventListener("click",()=>{resetPanel.classList.add("hidden");loginPanel.classList.remove("hidden");});
+document.getElementById("resetForm")?.addEventListener("submit",async e=>{e.preventDefault();const msg=document.getElementById("resetMessage"),btn=e.currentTarget.querySelector("button[type=submit]");msg.textContent="";msg.className="msg";const password=document.getElementById("newPassword").value;if(password!==document.getElementById("confirmPassword").value){msg.textContent="The passwords do not match.";return;}btn.disabled=true;try{const r=await fetch("/api/auth/forgot-password",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({recoveryCode:document.getElementById("recoveryCode").value,newPassword:password})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"Password reset failed.");msg.className="msg success";msg.textContent=d.message||"Password updated. Please log in.";e.currentTarget.reset();}catch(err){msg.textContent=err.message;}finally{btn.disabled=false;}});
