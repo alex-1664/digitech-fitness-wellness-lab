@@ -559,7 +559,7 @@ app.post("/api/attendance/scan", requireDatabase, async (req,res) => {
 // Public member self check-in from the permanent gym QR code.
 const selfCheckinAttempts = new Map();
 function selfCheckinRateLimit(req,res,next) { const now=Date.now(); const recent=(selfCheckinAttempts.get(req.ip)||[]).filter(t=>now-t<10*60*1000); if(recent.length>=12) return res.status(429).json({error:"Too many attempts. Please wait a few minutes and try again."}); recent.push(now); selfCheckinAttempts.set(req.ip,recent); next(); }
-function normalizeKenyanPhone(value) { let phone=String(value||"").replace(/[\\s()+-]/g,""); if(/^0[17]\\d{8}$/.test(phone)) phone="254"+phone.slice(1); return phone; }
+function normalizeKenyanPhone(value) { let phone=String(value||"").replace(/[\s()+-]/g,""); if(/^0[17]\d{8}$/.test(phone)) phone="254"+phone.slice(1); return phone; }
 app.post("/api/attendance/self-check-in", selfCheckinRateLimit, requireDatabase, async (req,res) => {
   const memberId=String(req.body.memberId||"").trim(); const phone=normalizeKenyanPhone(req.body.phone);
   if(!memberId || !/^254[17]\\d{8}$/.test(phone)) return res.status(400).json({error:"Enter your member ID and the phone number registered with DigiTech."});
@@ -568,7 +568,7 @@ app.post("/api/attendance/self-check-in", selfCheckinRateLimit, requireDatabase,
     const found=await client.query("SELECT member_id,name,phone,expires_on FROM members WHERE member_id=$1",[memberId]);
     if(!found.rowCount || normalizeKenyanPhone(found.rows[0].phone)!==phone) { await client.query("ROLLBACK"); return res.status(404).json({error:"Member details could not be verified. Check your ID and registered phone number."}); }
     const member=found.rows[0]; const today=(await client.query("SELECT (NOW() AT TIME ZONE 'Africa/Nairobi')::date AS today")).rows[0].today;
-    if(member.expires_on && member.expires_on<today) { await client.query("ROLLBACK"); return res.status(403).json({error:"Your membership has expired. Please renew at the gym before checking in."}); }
+    if(member.expires_on && String(member.expires_on).slice(0,10)<String(today).slice(0,10)) { await client.query("ROLLBACK"); return res.status(403).json({error:"Your membership has expired. Please renew at the gym before checking in."}); }
     const duplicate=await client.query("SELECT id FROM attendance WHERE member_id=$1 AND (check_in AT TIME ZONE 'Africa/Nairobi')::date=(NOW() AT TIME ZONE 'Africa/Nairobi')::date LIMIT 1",[memberId]);
     if(duplicate.rowCount) { await client.query("ROLLBACK"); return res.status(409).json({error:"Your attendance has already been recorded today.",name:member.name}); }
     const saved=await client.query('INSERT INTO attendance(member_id) VALUES($1) RETURNING id,check_in AS "checkIn"',[memberId]); await client.query("COMMIT");
