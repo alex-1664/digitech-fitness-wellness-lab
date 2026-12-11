@@ -48,6 +48,9 @@ async function initializeDatabase() {
   await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS members_name_unique_ci ON members (LOWER(name))");
 
   await pool.query("ALTER TABLE members ADD COLUMN IF NOT EXISTS expires_on DATE");
+  await pool.query("ALTER TABLE members ADD COLUMN IF NOT EXISTS qr_token TEXT");
+  await pool.query("UPDATE members SET qr_token=md5(random()::text || clock_timestamp()::text || member_id) WHERE qr_token IS NULL");
+  await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS members_qr_token_unique ON members(qr_token)");
   await pool.query(`
     CREATE TABLE IF NOT EXISTS payments (
       id BIGSERIAL PRIMARY KEY,
@@ -169,6 +172,7 @@ function toMember(row) {
   return {
     id: row.member_id,
     memberId: row.member_id,
+    qrToken: row.qr_token,
     name: row.name,
     phone: row.phone,
     emergencyName: row.emergency_name,
@@ -528,6 +532,30 @@ app.post("/api/payments", requireAdmin, requireDatabase, async (req,res) => {
   } finally { client.release(); }
 });
 
+// Member QR check-in: the unique QR token is a credential and is never accepted from a member ID alone.
+app.post("/api/attendance/scan", requireDatabase, async (req,res) => {
+  const memberId=String(req.body.memberId||"").trim();
+  const token=String(req.body.token||"").trim();
+  if(!memberId || !token || token.length>128) return res.status(400).json({error:"Invalid member QR code."});
+  const client=await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))",[memberId]);
+    const found=await client.query("SELECT member_id,name,expires_on FROM members WHERE member_id=$1 AND qr_token=$2",[memberId,token]);
+    if(!found.rowCount){await client.query("ROLLBACK");return res.status(404).json({error:"QR code not recognised. Please contact the gym admin."});}
+    const member=found.rows[0];
+    if(member.expires_on && member.expires_on < (await client.query("SELECT (NOW() AT TIME ZONE 'Africa/Nairobi')::date AS today")).rows[0].today){
+      await client.query("ROLLBACK");return res.status(403).json({error:"Membership has expired. Please renew before checking in."});
+    }
+    const duplicate=await client.query("SELECT id FROM attendance WHERE member_id=$1 AND (check_in AT TIME ZONE 'Africa/Nairobi')::date=(NOW() AT TIME ZONE 'Africa/Nairobi')::date LIMIT 1",[memberId]);
+    if(duplicate.rowCount){await client.query("ROLLBACK");return res.status(409).json({error:"Attendance has already been recorded for today.",name:member.name});}
+    const saved=await client.query("INSERT INTO attendance(member_id) VALUES($1) RETURNING id,member_id AS \"memberId\",check_in AS \"checkIn\",check_out AS \"checkOut\"",[memberId]);
+    await client.query("COMMIT");
+    res.status(201).json({message:"Attendance submitted successfully. Welcome to DigiTech!",name:member.name,attendance:saved.rows[0]});
+  } catch(error){await client.query("ROLLBACK").catch(()=>{});console.error("QR attendance failed:",error.message);res.status(500).json({error:"Could not submit attendance. Please try again."});}
+  finally{client.release();}
+});
+
 app.get("/api/attendance", requireAdmin, requireDatabase, async (req,res) => {
   try {
     const result=await pool.query(`SELECT a.id,a.member_id AS "memberId",m.name,a.check_in AS "checkIn",a.check_out AS "checkOut" FROM attendance a JOIN members m ON m.member_id=a.member_id ORDER BY a.check_in DESC LIMIT 500`);
@@ -542,10 +570,17 @@ app.post("/api/attendance/check-in", requireAdmin, requireDatabase, async (req,r
     const member=await pool.query("SELECT member_id,expires_on FROM members WHERE member_id=$1",[memberId]);
     if(!member.rowCount) return res.status(404).json({error:"Member not found."});
     if(member.rows[0].expires_on && new Date(member.rows[0].expires_on+"T00:00:00")<new Date(new Date().toISOString().slice(0,10)+"T00:00:00")) return res.status(403).json({error:"Membership has expired. Record a renewal payment first."});
-    const existing=await pool.query("SELECT id FROM attendance WHERE member_id=$1 AND check_out IS NULL AND check_in::date=CURRENT_DATE",[memberId]);
-    if(existing.rowCount) return res.status(409).json({error:"This member is already checked in today."});
-    const saved=await pool.query("INSERT INTO attendance(member_id) VALUES($1) RETURNING id,member_id AS \"memberId\",check_in AS \"checkIn\",check_out AS \"checkOut\"",[memberId]);
-    res.status(201).json({message:"Check-in recorded.",attendance:saved.rows[0]});
+    const client=await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))",[memberId]);
+      const existing=await client.query("SELECT id FROM attendance WHERE member_id=$1 AND (check_in AT TIME ZONE 'Africa/Nairobi')::date=(NOW() AT TIME ZONE 'Africa/Nairobi')::date LIMIT 1",[memberId]);
+      if(existing.rowCount){await client.query("ROLLBACK");return res.status(409).json({error:"Attendance has already been recorded for this member today."});}
+      const saved=await client.query("INSERT INTO attendance(member_id) VALUES($1) RETURNING id,member_id AS \"memberId\",check_in AS \"checkIn\",check_out AS \"checkOut\"",[memberId]);
+      await client.query("COMMIT");
+      res.status(201).json({message:"Attendance marked present.",attendance:saved.rows[0]});
+    } catch(error){await client.query("ROLLBACK").catch(()=>{});throw error;}
+    finally{client.release();}
   } catch(error) { console.error("Check-in failed:",error.message); res.status(500).json({error:"Could not record check-in."}); }
 });
 
