@@ -46,11 +46,17 @@ document.getElementById('year').textContent=new Date().getFullYear();
   ];
   const entries=fixed.map(x=>({date:now.getFullYear()+'-'+x[0],art:x[1],title:x[2],message:x[3],theme:x[4]}));
   entries.push({date:shift(easterDate,-2),art:'✝️🌿',title:'Good Friday',message:'Wishing you a peaceful and reflective Good Friday.','theme':'religious'});
+  entries.push({date:shift(easterDate,0),art:'✝️🌸',title:'Happy Easter Sunday!',message:'May your Easter be filled with hope, peace and renewal.','theme':'religious'});
   entries.push({date:shift(easterDate,1),art:'🐣🌸',title:'Happy Easter Monday!',message:'Wishing you a blessed and joyful Easter season.','theme':'religious'});
-  // Add moon-sighting holidays and any extra Gazette-declared holidays here each year (YYYY-MM-DD).
-  const additionalHolidays = [];
+  // Add confirmed variable-date public holidays here each year (YYYY-MM-DD).
+  const additionalHolidays = [
+    // Example: {date:'2027-03-10',art:'🌙',title:'Eid Mubarak!',message:'Wishing you peace and blessings.','theme':'religious'}
+  ];
   additionalHolidays.forEach(h=>entries.push(h));
-  const today=entries.find(h=>h.date===key);
+  // Preview any greeting with ?holidayPreview=jamhuri|madaraka|mashujaa|mazingira|labour|christmas|boxing|newyear|goodfriday|easter|eastermonday
+  const previewKey=new URLSearchParams(window.location.search).get('holidayPreview');
+  const previewMap={jamhuri:'Happy Jamhuri Day, Kenya!',madaraka:'Happy Madaraka Day, Kenya!',mashujaa:'Happy Mashujaa Day!',mazingira:'Happy Mazingira Day!',labour:'Happy Labour Day!',christmas:'Merry Christmas!',boxing:'Happy Boxing Day!',newyear:'Happy New Year!',goodfriday:'Good Friday',easter:'Happy Easter Sunday!',eastermonday:'Happy Easter Monday!'};
+  const today=previewKey ? entries.find(h=>h.title.toLowerCase()===String(previewMap[previewKey]||'').toLowerCase()) : entries.find(h=>h.date===key);
   if(today){const el=document.getElementById('holidayBanner');el.classList.add('show',today.theme);document.getElementById('holidayArt').textContent=today.art;document.getElementById('holidayTitle').textContent=today.title;document.getElementById('holidayMessage').textContent=today.message;}
 })();
 </script></body></html>
