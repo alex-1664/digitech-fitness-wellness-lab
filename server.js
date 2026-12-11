@@ -197,8 +197,7 @@ function normalizeMember(input) {
   const emergencyPhone = String(m.emergencyPhone || "").trim();
   const plan = String(m.plan || "Daily");
   const weight = Number(m.weight || 0);
-  const regFee = Number(m.regFee || 0);
-  const membershipFee = Number(m.membershipFee ?? m.amount ?? 0);
+  const regFee = Number(m.regFee || 0);  const membershipFee = Number(m.membershipFee ?? m.amount ?? 0);
   const photo = typeof m.photo === "string" ? m.photo : "";
   if (!id || !name || !phone || !emergencyName || !emergencyPhone) throw new Error("Complete all required member details.");
   if (!["Daily", "Weekly", "Monthly"].includes(plan)) throw new Error("Choose a valid membership plan.");
@@ -262,7 +261,7 @@ app.post(["/add-member", "/api/members"], requireAdmin, requireDatabase, async (
     await client.query("BEGIN");
     const result = await client.query(
       `INSERT INTO members (member_id,name,phone,emergency_name,emergency_phone,weight,plan,registration_fee,membership_fee,reg_date,photo,weights,expires_on)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,CURRENT_DATE,$10,$11::jsonb,CASE WHEN $9 > 0 THEN CURRENT_DATE + CASE $7 WHEN 'Daily' THEN 1 WHEN 'Weekly' THEN 7 ELSE 30 END ELSE NULL END) RETURNING *`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,CURRENT_DATE,$10,$11::jsonb,CASE WHEN $9::numeric > 0 THEN CURRENT_DATE + CASE $7::text WHEN 'Daily' THEN 1 WHEN 'Weekly' THEN 7 ELSE 30 END ELSE NULL END) RETURNING *`,
       [m.id,m.name,m.phone,m.emergencyName,m.emergencyPhone,m.weight,m.plan,m.regFee,m.membershipFee,m.photo || null,JSON.stringify(weights)]
     );
     if (m.regFee > 0) await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference) VALUES($1,$2,'registration','Opening balance','Registration at sign-up')",[m.id,m.regFee]);
@@ -397,8 +396,7 @@ function mpesaPhone(value) {
 function mpesaTimestamp() {
   const parts = new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Nairobi",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).formatToParts(new Date());
   const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
-  return values.year + values.month + values.day + values.hour + values.minute + values.second;
-}
+  return values.year + values.month + values.day + values.hour + values.minute + values.second;}
 async function mpesaAccessToken(config) {
   const host=config.env==="production"?"https://api.safaricom.co.ke":"https://sandbox.safaricom.co.ke";
   const auth=Buffer.from(config.key+":"+config.secret).toString("base64");
@@ -597,8 +595,7 @@ app.post("/api/attendance/check-in", requireAdmin, requireDatabase, async (req,r
       const existing=await client.query("SELECT id FROM attendance WHERE member_id=$1 AND (check_in AT TIME ZONE 'Africa/Nairobi')::date=(NOW() AT TIME ZONE 'Africa/Nairobi')::date LIMIT 1",[memberId]);
       if(existing.rowCount){await client.query("ROLLBACK");return res.status(409).json({error:"Attendance has already been recorded for this member today."});}
       const saved=await client.query("INSERT INTO attendance(member_id) VALUES($1) RETURNING id,member_id AS \"memberId\",check_in AS \"checkIn\",check_out AS \"checkOut\"",[memberId]);
-      await client.query("COMMIT");
-      res.status(201).json({message:"Attendance marked present.",attendance:saved.rows[0]});
+      await client.query("COMMIT");      res.status(201).json({message:"Attendance marked present.",attendance:saved.rows[0]});
     } catch(error){await client.query("ROLLBACK").catch(()=>{});throw error;}
     finally{client.release();}
   } catch(error) { console.error("Check-in failed:",error.message); res.status(500).json({error:"Could not record check-in."}); }
