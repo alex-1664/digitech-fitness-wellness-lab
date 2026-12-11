@@ -47,7 +47,8 @@
     $("rMembers").textContent=members.length;
     $("rReg").textContent=money(members.reduce((n,m)=>n+Number(m.regFee||0),0));
     $("rMembership").textContent=money(members.reduce((n,m)=>n+Number(m.membershipFee||0),0));
-    $("rPayments").textContent=money(payments.reduce((n,p)=>n+Number(p.amount||0),0));\n    renderCharts();
+    $("rPayments").textContent=money(payments.reduce((n,p)=>n+Number(p.amount||0),0));
+    renderCharts();
   }
   function renderMembers(){
     const q=$("memberSearch").value.trim().toLowerCase(), filter=$("statusFilter").value;
