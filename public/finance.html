@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DigiTech Finance & Reports</title>
+<style>
+:root{--orange:#f47721;--ink:#202735;--muted:#687386;--line:#e7eaf0;--bg:#f5f6f8}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px Arial,sans-serif}
+header{background:#202735;color:#fff;padding:17px 4%;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header a{color:#ffd0ad;text-decoration:none;font-weight:700}main{max-width:1250px;margin:auto;padding:22px 16px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}.top h1{margin:0;font-size:25px}.top p{margin:5px 0;color:var(--muted);font-size:13px}
+button{border:0;border-radius:8px;padding:11px 15px;font-weight:700;cursor:pointer}.primary{background:var(--orange);color:#fff}.secondary{background:white;border:1px solid var(--line);color:var(--ink)}
+input,select{width:100%;padding:11px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:14px}
+.month{width:auto;min-width:160px}.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0}
+.card,.panel{background:#fff;border:1px solid var(--line);border-radius:13px;padding:16px;box-shadow:0 2px 8px #1d29390a}.label{font-size:12px;color:var(--muted)}.value{font-size:24px;font-weight:800;margin-top:8px}.good{color:#168044}.bad{color:#b93825}
+.panel{margin:15px 0}.panel h2{font-size:17px;margin:0 0 14px}.grid{display:grid;grid-template-columns:1fr 1.4fr;gap:15px}.form{display:grid;grid-template-columns:1fr 1fr;gap:11px}.field label{display:block;color:var(--muted);font-size:12px;margin:0 0 6px}.full{grid-column:1/-1}
+.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:650px;font-size:13px}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line)}th{background:#fafbfc;color:var(--muted);font-size:11px;text-transform:uppercase}
+.actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.muted{color:var(--muted);font-size:12px}.notice{padding:12px;background:#fff8ed;border:1px solid #ffe0bd;border-radius:9px;color:#81501d;font-size:13px}
+#toast{margin:10px 0;padding:10px;border-radius:8px;display:none;background:#eaf7ee;color:#176b36}
+@media(max-width:760px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.grid{grid-template-columns:1fr}.value{font-size:21px}.top h1{font-size:22px}}
+@media print{header,.no-print,.form-panel{display:none!important}body{background:#fff}.panel,.card{box-shadow:none;break-inside:avoid}main{max-width:none;padding:0}.cards{grid-template-columns:repeat(4,1fr)}}
+</style></head><body>
+<header><strong>DigiTech Fitness & Wellness Gym · Finance</strong><nav><a href="/dashboard.html">Admin Dashboard</a> &nbsp; | &nbsp; <a href="/shop-admin.html">Gym Shop</a> &nbsp; | &nbsp; <a href="/shop.html" target="_blank">Public Shop</a></nav></header>
+<main>
+<div class="top"><div><h1>Financial management</h1><p>Monthly income, attendance, expenses and shop performance</p></div><div class="actions no-print"><input class="month" id="month" type="month"><button class="secondary" id="refresh">Refresh report</button><button class="primary" id="export">Export Excel CSV</button><button class="secondary" onclick="window.print()">Print / Save PDF</button></div></div>
+<div id="toast"></div>
+<div class="cards">
+<div class="card"><div class="label">Daily membership collections</div><div class="value" id="daily">KSh 0</div></div>
+<div class="card"><div class="label">Weekly membership collections</div><div class="value" id="weekly">KSh 0</div></div>
+<div class="card"><div class="label">Monthly membership collections</div><div class="value" id="monthly">KSh 0</div></div>
+<div class="card"><div class="label">Registration fees (separate)</div><div class="value" id="registration">KSh 0</div></div>
+<div class="card"><div class="label">Gym shop sales</div><div class="value" id="shop">KSh 0</div></div>
+<div class="card"><div class="label">All expenses</div><div class="value bad" id="expenses">KSh 0</div></div>
+<div class="card"><div class="label">Shop cost of items sold</div><div class="value" id="shopCost">KSh 0</div></div>
+<div class="card"><div class="label">Estimated operating profit</div><div class="value good" id="profit">KSh 0</div></div>
+</div>
+<div class="notice">Accounting note: membership income is counted when a payment is recorded. Attendance is shown separately by day. An unpaid visit is never counted as money received. Stock purchases are shown as cash outflow; shop profit deducts the cost of stock actually sold.</div>
+<div class="panel"><h2>Daily attendance and daily-plan income</h2><p class="muted">Daily collections are grouped by the date payment was received. Attendance counts show actual check-ins on that date.</p><div class="table-wrap"><table><thead><tr><th>Date</th><th>People attended</th><th>Daily members who paid</th><th>Daily income collected</th></tr></thead><tbody id="dailyBody"><tr><td colspan="4">Choose a month to load the report.</td></tr></tbody></table></div></div>
+<div class="grid">
+<section class="panel form-panel"><h2>Record gym expense</h2><form id="expenseForm" class="form">
+<div class="field"><label>Category</label><select id="category" required><option>Rent</option><option>Electricity</option><option>Water</option><option>Trainer salary</option><option>Trainer meals</option><option>Internet</option><option>Detergents</option><option>Equipment maintenance</option><option>Cleaning</option><option>Other</option></select></div>
+<div class="field"><label>Amount (KSh)</label><input id="amount" type="number" min="0.01" step="0.01" required></div>
+<div class="field full"><label>Description</label><input id="description" maxlength="220" placeholder="e.g. December rent" required></div>
+<div class="field"><label>Date paid</label><input id="expenseDate" type="date" required></div>
+<div class="field"><label>Payment method</label><select id="paymentMethod"><option>Cash</option><option>M-Pesa</option><option>Bank</option></select></div>
+<div class="field full"><label>Receipt / transaction reference (optional)</label><input id="reference" maxlength="100"></div>
+<div class="field full"><button class="primary" type="submit">Save expense</button></div></form></section>
+<section class="panel"><h2>Expense transactions this month</h2><div class="table-wrap"><table><thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Method</th><th>Amount</th></tr></thead><tbody id="expenseBody"><tr><td colspan="5">No expenses recorded.</td></tr></tbody></table></div></section>
+</div>
+<section class="panel"><h2>Monthly income breakdown</h2><div class="table-wrap"><table><thead><tr><th>Income category</th><th>Amount</th></tr></thead><tbody id="incomeBody"></tbody></table></div></section>
+<p class="muted">All amounts are in Kenyan Shillings. Reports use Kenya local dates (Africa/Nairobi).</p>
+</main><script src="/js/finance.js?v=1"></script></body></html>
