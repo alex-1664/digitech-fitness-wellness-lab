@@ -384,15 +384,15 @@ function mpesaConfig() {
   };
 }
 function mpesaPhone(value) {
-  let phone=String(value||"").replace(/[\\s()-]/g,"");
-  if(/^0[17]\\d{8}$/.test(phone)) phone="254"+phone.slice(1);
-  else if(/^\\+254[17]\\d{8}$/.test(phone)) phone=phone.slice(1);
-  if(!/^254[17]\\d{8}$/.test(phone)) throw new Error("Enter a valid Kenyan mobile number, for example 0712345678.");
+  let phone=String(value||"").replace(/[\s()-]/g,"");
+  if(/^0[17]\d{8}$/.test(phone)) phone="254"+phone.slice(1);
+  else if(/^\\+254[17]\d{8}$/.test(phone)) phone=phone.slice(1);
+  if(!/^254[17]\d{8}$/.test(phone)) throw new Error("Enter a valid Kenyan mobile number, for example 0712345678.");
   return phone;
 }
 function mpesaTimestamp() {
   return new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Nairobi",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"})
-    .format(new Date()).replace(/\\D/g,"");
+    .format(new Date()).replace(/\D/g,"");
 }
 async function mpesaAccessToken(config) {
   const host=config.env==="production"?"https://api.safaricom.co.ke":"https://sandbox.safaricom.co.ke";
