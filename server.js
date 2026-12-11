@@ -589,9 +589,6 @@ app.post("/api/attendance/scan", requireDatabase, async (req,res) => {
     const found=await client.query("SELECT member_id,name,expires_on FROM members WHERE member_id=$1 AND qr_token=$2",[memberId,token]);
     if(!found.rowCount){await client.query("ROLLBACK");return res.status(404).json({error:"QR code not recognised. Please contact the gym admin."});}
     const member=found.rows[0];
-    if(member.expires_on && member.expires_on < (await client.query("SELECT (NOW() AT TIME ZONE 'Africa/Nairobi')::date AS today")).rows[0].today){
-      await client.query("ROLLBACK");return res.status(403).json({error:"Membership has expired. Please renew before checking in."});
-    }
     const duplicate=await client.query("SELECT id FROM attendance WHERE member_id=$1 AND (check_in AT TIME ZONE 'Africa/Nairobi')::date=(NOW() AT TIME ZONE 'Africa/Nairobi')::date LIMIT 1",[memberId]);
     if(duplicate.rowCount){await client.query("ROLLBACK");return res.status(409).json({error:"Attendance has already been recorded for today.",name:member.name});}
     const saved=await client.query("INSERT INTO attendance(member_id) VALUES($1) RETURNING id,member_id AS \"memberId\",check_in AS \"checkIn\",check_out AS \"checkOut\"",[memberId]);
@@ -611,8 +608,6 @@ app.post("/api/attendance/self-check-in", selfCheckinRateLimit, requireDatabase,
   try { await client.query("BEGIN"); await client.query("SELECT pg_advisory_xact_lock(hashtext($1))",[memberId]);
     const found=await client.query("SELECT member_id,name,expires_on FROM members WHERE member_id=$1",[memberId]);
     if(!found.rowCount) { await client.query("ROLLBACK"); return res.status(404).json({error:"Member ID not recognised. Please check your ID or ask the gym attendant for help."}); }
-    const member=found.rows[0]; const today=(await client.query("SELECT (NOW() AT TIME ZONE 'Africa/Nairobi')::date AS today")).rows[0].today;
-    if(member.expires_on && String(member.expires_on).slice(0,10)<String(today).slice(0,10)) { await client.query("ROLLBACK"); return res.status(403).json({error:"Your membership has expired. Please renew at the gym before checking in."}); }
     const duplicate=await client.query("SELECT id FROM attendance WHERE member_id=$1 AND (check_in AT TIME ZONE 'Africa/Nairobi')::date=(NOW() AT TIME ZONE 'Africa/Nairobi')::date LIMIT 1",[memberId]);
     if(duplicate.rowCount) { await client.query("ROLLBACK"); const hour=Number(new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Nairobi",hour:"2-digit",hourCycle:"h23"}).format(new Date())); const closing=hour>=21?"Have a good night.":hour>=17?"Have a good evening.":"Have a good day."; return res.status(409).json({duplicate:true,message:"You have already checked in today. "+closing,name:member.name}); }
     const saved=await client.query('INSERT INTO attendance(member_id) VALUES($1) RETURNING id,check_in AS "checkIn"',[memberId]); await client.query("COMMIT");
@@ -633,8 +628,6 @@ app.post("/api/attendance/check-in", requireAdmin, requireDatabase, async (req,r
   try {
     const member=await pool.query("SELECT member_id,expires_on FROM members WHERE member_id=$1",[memberId]);
     if(!member.rowCount) return res.status(404).json({error:"Member not found."});
-    const expiry=await pool.query("SELECT ($1::date < (NOW() AT TIME ZONE 'Africa/Nairobi')::date) AS expired",[member.rows[0].expires_on]);
-    if(expiry.rows[0].expired) return res.status(403).json({error:"Membership has expired. Record a renewal payment first."});
     const client=await pool.connect();
     try {
       await client.query("BEGIN");
