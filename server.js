@@ -46,6 +46,27 @@ async function initializeDatabase() {
     )
   `);
   await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS members_name_unique_ci ON members (LOWER(name))");
+
+  await pool.query("ALTER TABLE members ADD COLUMN IF NOT EXISTS expires_on DATE");
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS payments (
+      id BIGSERIAL PRIMARY KEY,
+      member_id TEXT NOT NULL REFERENCES members(member_id) ON DELETE CASCADE,
+      amount NUMERIC(10,2) NOT NULL CHECK (amount > 0),
+      payment_type TEXT NOT NULL CHECK (payment_type IN ('registration','membership','other')),
+      method TEXT NOT NULL DEFAULT 'Cash',
+      reference TEXT NOT NULL DEFAULT '',
+      paid_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS attendance (
+      id BIGSERIAL PRIMARY KEY,
+      member_id TEXT NOT NULL REFERENCES members(member_id) ON DELETE CASCADE,
+      check_in TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      check_out TIMESTAMPTZ
+    )
+  `);
   databaseReady = true;
 }
 function requireDatabase(req, res, next) {
@@ -287,6 +308,98 @@ app.post("/update-weight/:id", requireAdmin, requireDatabase, async (req, res) =
     console.error("Weight update failed:", error.message);
     res.status(500).json({ error: "Could not update weight." });
   }
+});
+
+
+async function sendPaymentSms(member, amount, paymentType) {
+  const apiKey = process.env.MACRASMS_API_KEY;
+  const apiUrl = process.env.MACRASMS_API_URL || "https://sms.macrasms.com/api/v1/";
+  const senderId = process.env.MACRASMS_SENDER_ID;
+  if (!apiKey || !senderId) return { sent: false, message: "SMS is not configured." };
+  let phone = String(member.phone || "").replace(/[\\s()-]/g, "");
+  if (/^0[17]\\d{8}$/.test(phone)) phone = "254" + phone.slice(1);
+  else if (/^\\+254[17]\\d{8}$/.test(phone)) phone = phone.slice(1);
+  else if (!/^254[17]\\d{8}$/.test(phone)) return { sent: false, message: "Invalid Kenyan mobile number." };
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : hour < 21 ? "Good evening" : "Good night";
+  const label = paymentType === "registration" ? "registration" : paymentType === "membership" ? "gym membership" : "payment";
+  const message = `${greeting} ${member.name}, we have received your payment of KSh ${Number(amount).toLocaleString("en-KE")} for ${label} at DigiTech Fitness & Wellness Lab. Thank you!`;
+  try {
+    const response = await fetch(apiUrl, { method:"POST", headers:{ Authorization:"Bearer "+apiKey, "X-Sender-Id":senderId, Accept:"application/json", "Content-Type":"application/json" }, body:JSON.stringify({ recipients:[phone], message_text:message }), signal:AbortSignal.timeout(15000) });
+    const data = await response.json().catch(()=>({}));
+    return response.ok && data.success === true
+      ? { sent:true, message:data.sandbox ? "Accepted in sandbox; no real SMS was sent." : "SMS accepted by MacraSMS." }
+      : { sent:false, message:"Payment saved; SMS was not accepted by provider." };
+  } catch (error) {
+    console.error("Payment SMS failed:", error.message);
+    return { sent:false, message:"Payment saved; SMS service could not be reached." };
+  }
+}
+
+app.get("/api/payments", requireAdmin, requireDatabase, async (req,res) => {
+  try {
+    const result = await pool.query(`SELECT p.id,p.member_id AS "memberId",m.name,p.amount,p.payment_type AS "paymentType",p.method,p.reference,p.paid_at AS "paidAt" FROM payments p JOIN members m ON m.member_id=p.member_id ORDER BY p.paid_at DESC LIMIT 500`);
+    res.json(result.rows);
+  } catch(error) { console.error("Payments list failed:",error.message); res.status(500).json({error:"Could not load payments."}); }
+});
+
+app.post("/api/payments", requireAdmin, requireDatabase, async (req,res) => {
+  const memberId=String(req.body.memberId||"").trim();
+  const amount=Number(req.body.amount);
+  const paymentType=String(req.body.paymentType||"membership");
+  const method=String(req.body.method||"Cash").slice(0,40);
+  const reference=String(req.body.reference||"").slice(0,100);
+  if(!memberId || !Number.isFinite(amount) || amount<=0 || !["registration","membership","other"].includes(paymentType)) return res.status(400).json({error:"Enter a member, a valid amount and payment type."});
+  const client=await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const found=await client.query("SELECT * FROM members WHERE member_id=$1 FOR UPDATE",[memberId]);
+    if(!found.rowCount){ await client.query("ROLLBACK"); return res.status(404).json({error:"Member not found."}); }
+    const member=found.rows[0];
+    const saved=await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference) VALUES($1,$2,$3,$4,$5) RETURNING id,member_id AS \"memberId\",amount,payment_type AS \"paymentType\",method,reference,paid_at AS \"paidAt\",[memberId,amount,paymentType,method,reference]);
+    if(paymentType==="registration") await client.query("UPDATE members SET registration_fee=registration_fee+$2,updated_at=NOW() WHERE member_id=$1",[memberId,amount]);
+    if(paymentType==="membership") {
+      const days=member.plan==="Daily"?1:member.plan==="Weekly"?7:30;
+      await client.query("UPDATE members SET membership_fee=membership_fee+$2,expires_on=(GREATEST(COALESCE(expires_on,CURRENT_DATE),CURRENT_DATE)+($3::text||' days')::interval)::date,updated_at=NOW() WHERE member_id=$1",[memberId,amount,days]);
+    }
+    await client.query("COMMIT");
+    const sms=await sendPaymentSms({name:member.name,phone:member.phone},amount,paymentType);
+    res.status(201).json({message:"Payment recorded.",payment:saved.rows[0],smsSent:sms.sent,smsMessage:sms.message});
+  } catch(error) {
+    await client.query("ROLLBACK").catch(()=>{});
+    console.error("Payment save failed:",error.message);
+    res.status(500).json({error:"Could not record payment."});
+  } finally { client.release(); }
+});
+
+app.get("/api/attendance", requireAdmin, requireDatabase, async (req,res) => {
+  try {
+    const result=await pool.query(`SELECT a.id,a.member_id AS "memberId",m.name,a.check_in AS "checkIn",a.check_out AS "checkOut" FROM attendance a JOIN members m ON m.member_id=a.member_id ORDER BY a.check_in DESC LIMIT 500`);
+    res.json(result.rows);
+  } catch(error) { console.error("Attendance list failed:",error.message); res.status(500).json({error:"Could not load attendance."}); }
+});
+
+app.post("/api/attendance/check-in", requireAdmin, requireDatabase, async (req,res) => {
+  const memberId=String(req.body.memberId||"").trim();
+  if(!memberId) return res.status(400).json({error:"Enter a member ID."});
+  try {
+    const member=await pool.query("SELECT member_id,expires_on FROM members WHERE member_id=$1",[memberId]);
+    if(!member.rowCount) return res.status(404).json({error:"Member not found."});
+    if(member.rows[0].expires_on && new Date(member.rows[0].expires_on+"T00:00:00")<new Date(new Date().toISOString().slice(0,10)+"T00:00:00")) return res.status(403).json({error:"Membership has expired. Record a renewal payment first."});
+    const existing=await pool.query("SELECT id FROM attendance WHERE member_id=$1 AND check_out IS NULL AND check_in::date=CURRENT_DATE",[memberId]);
+    if(existing.rowCount) return res.status(409).json({error:"This member is already checked in today."});
+    const saved=await pool.query("INSERT INTO attendance(member_id) VALUES($1) RETURNING id,member_id AS \"memberId\",check_in AS \"checkIn\",check_out AS \"checkOut\",[memberId]);
+    res.status(201).json({message:"Check-in recorded.",attendance:saved.rows[0]});
+  } catch(error) { console.error("Check-in failed:",error.message); res.status(500).json({error:"Could not record check-in."}); }
+});
+
+app.post("/api/attendance/check-out", requireAdmin, requireDatabase, async (req,res) => {
+  const memberId=String(req.body.memberId||"").trim();
+  try {
+    const result=await pool.query("UPDATE attendance SET check_out=NOW() WHERE id=(SELECT id FROM attendance WHERE member_id=$1 AND check_out IS NULL AND check_in::date=CURRENT_DATE ORDER BY check_in DESC LIMIT 1) RETURNING id,member_id AS \"memberId\",check_in AS \"checkIn\",check_out AS \"checkOut\",[memberId]);
+    if(!result.rowCount) return res.status(404).json({error:"No open check-in found for this member today."});
+    res.json({message:"Check-out recorded.",attendance:result.rows[0]});
+  } catch(error) { console.error("Check-out failed:",error.message); res.status(500).json({error:"Could not record check-out."}); }
 });
 
 const chatRequests = new Map();
