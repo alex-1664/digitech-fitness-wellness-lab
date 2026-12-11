@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DigiTech Member QR Cards</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{--orange:#f47721;--ink:#202735}*{box-sizing:border-box}body{margin:0;padding:24px;background:#f3f5f8;color:var(--ink);font-family:Arial,sans-serif}.toolbar{max-width:1100px;margin:0 auto 20px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.toolbar h1{font-size:22px;margin:0}.btn{border:0;border-radius:8px;padding:11px 16px;background:var(--orange);color:#fff;font-weight:700;cursor:pointer;text-decoration:none}.cards{max-width:1100px;margin:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.member-card{background:white;border:2px solid #e6e9ef;border-radius:14px;padding:18px;display:flex;align-items:center;gap:18px;min-height:190px;break-inside:avoid;box-shadow:0 3px 12px #2027350d}.brand{font-size:12px;font-weight:900;letter-spacing:1px;color:var(--orange)}.name{font-size:20px;font-weight:800;margin:8px 0 4px}.meta{font-size:13px;color:#5f6877;line-height:1.7}.qr{flex:none;padding:8px;border:1px solid #e5e7eb;border-radius:8px}.qr canvas,.qr img{display:block;width:116px;height:116px}.note{text-align:center;color:#687386;font-size:12px;margin-top:8px}@media(max-width:650px){.cards{grid-template-columns:1fr}.member-card{min-height:160px}.qr canvas,.qr img{width:100px;height:100px}}@media print{body{background:white;padding:0}.toolbar{display:none}.cards{grid-template-columns:repeat(2,1fr);gap:8mm}.member-card{box-shadow:none;border:1px solid #888;padding:12px}.qr canvas,.qr img{width:100px;height:100px}}
+</style></head><body>
+<header class="toolbar"><div><h1>DigiTech Fitness & Wellness Lab</h1><div class="meta">Ishiara Branch · Member QR attendance cards</div></div><div><a class="btn" href="/dashboard.html">Back to dashboard</a> <button class="btn" onclick="window.print()">Print cards</button></div></header>
+<main id="cards" class="cards"><p>Loading registered members…</p></main>
+<script>
+(async()=>{
+ const root=document.getElementById("cards");
+ try{
+  const response=await fetch("/api/members",{credentials:"same-origin"});
+  const members=await response.json();
+  if(response.status===401){location.href="/login.html";return;}
+  if(!response.ok)throw new Error(members.error||"Could not load members.");
+  if(!members.length){root.textContent="No registered members found.";return;}
+  root.innerHTML=members.map((m,i)=>'<article class="member-card"><div><div class="brand">DIGITECH FITNESS & WELLNESS LAB</div><div class="name">'+escapeHtml(m.name)+'</div><div class="meta">Member ID: <b>'+escapeHtml(m.id)+'</b><br>Plan: '+escapeHtml(m.plan||"—")+'<br>Ishiara Branch</div><div class="note">Present this QR code at the gym scanner</div></div><div class="qr" id="qr-'+i+'"></div></article>').join("");
+  members.forEach((m,i)=>{if(!m.qrToken)throw new Error("QR token missing for "+m.name+". Refresh after the database upgrade.");new QRCode(document.getElementById("qr-"+i),{text:JSON.stringify({memberId:m.id,token:m.qrToken}),width:116,height:116,colorDark:"#17202d",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.M});});
+ }catch(error){root.textContent=error.message;}
+ function escapeHtml(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+})();
+</script></body></html>
