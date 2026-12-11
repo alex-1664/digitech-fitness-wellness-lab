@@ -13,14 +13,14 @@ function safeText(value,max=160) { return String(value||"").trim().slice(0,max);
 async function initializeFinanceShop(pool) {
   await pool.query("ALTER TABLE payments ADD COLUMN IF NOT EXISTS plan_at_payment TEXT");
   await pool.query("UPDATE payments p SET plan_at_payment=m.plan FROM members m WHERE p.member_id=m.member_id AND p.payment_type='membership' AND p.plan_at_payment IS NULL");
-  await pool.query(\`
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS gym_expenses (
       id BIGSERIAL PRIMARY KEY, category TEXT NOT NULL, description TEXT NOT NULL,
       amount NUMERIC(12,2) NOT NULL CHECK(amount>0), payment_method TEXT NOT NULL DEFAULT 'Cash',
       reference TEXT NOT NULL DEFAULT '', expense_date DATE NOT NULL DEFAULT CURRENT_DATE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )\`);
-  await pool.query(\`
+    )`);
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS shop_products (
       id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
       image_url TEXT NOT NULL DEFAULT '', price NUMERIC(12,2) NOT NULL CHECK(price>=0),
@@ -28,29 +28,29 @@ async function initializeFinanceShop(pool) {
       stock_qty INTEGER NOT NULL DEFAULT 0 CHECK(stock_qty>=0), sizes JSONB NOT NULL DEFAULT '[]'::jsonb,
       active BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    \`);
-  await pool.query(\`
+    )`);
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS shop_sales (
       id BIGSERIAL PRIMARY KEY, customer_name TEXT NOT NULL DEFAULT '', customer_phone TEXT NOT NULL DEFAULT '',
       total_amount NUMERIC(12,2) NOT NULL CHECK(total_amount>=0), total_cost NUMERIC(12,2) NOT NULL DEFAULT 0,
       payment_method TEXT NOT NULL DEFAULT 'Cash', reference TEXT NOT NULL DEFAULT '',
       source TEXT NOT NULL DEFAULT 'gym' CHECK(source IN ('gym','website')), sold_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    \`);
-  await pool.query(\`
+    )`);
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS shop_sale_items (
       id BIGSERIAL PRIMARY KEY, sale_id BIGINT NOT NULL REFERENCES shop_sales(id) ON DELETE CASCADE,
       product_id BIGINT NOT NULL REFERENCES shop_products(id) ON DELETE RESTRICT,
       product_name TEXT NOT NULL, size TEXT NOT NULL DEFAULT '', quantity INTEGER NOT NULL CHECK(quantity>0),
       unit_price NUMERIC(12,2) NOT NULL, unit_cost NUMERIC(12,2) NOT NULL DEFAULT 0
-    \`);
-  await pool.query(\`
+    )`);
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS shop_stock_movements (
       id BIGSERIAL PRIMARY KEY, product_id BIGINT NOT NULL REFERENCES shop_products(id) ON DELETE RESTRICT,
       movement_type TEXT NOT NULL CHECK(movement_type IN ('purchase','sale','adjustment')),
       quantity INTEGER NOT NULL CHECK(quantity>0), unit_cost NUMERIC(12,2) NOT NULL DEFAULT 0,
       total_cost NUMERIC(12,2) NOT NULL DEFAULT 0, reference TEXT NOT NULL DEFAULT '',
       payment_method TEXT NOT NULL DEFAULT 'Cash', moved_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    \`);
+    )`);
   await pool.query("CREATE INDEX IF NOT EXISTS gym_expenses_date_idx ON gym_expenses(expense_date)");
   await pool.query("CREATE INDEX IF NOT EXISTS shop_sales_date_idx ON shop_sales(sold_at)");
   await pool.query("CREATE INDEX IF NOT EXISTS shop_stock_product_idx ON shop_stock_movements(product_id,moved_at)");
@@ -62,7 +62,7 @@ function registerFinanceShopRoutes(app,pool,requireAdmin,requireDatabase) {
     try{
       const [income,attendance,expenses,shop,stock]=await Promise.all([
         pool.query("SELECT payment_type AS \"paymentType\",COALESCE(plan_at_payment,'Unknown') AS plan,COUNT(*)::int AS transactions,COALESCE(SUM(amount),0)::numeric(12,2) AS total FROM payments WHERE (paid_at AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date < $2::date GROUP BY payment_type,plan_at_payment ORDER BY payment_type,plan_at_payment",[range.start,range.end]),
-        pool.query(\`
+        pool.query(`
           SELECT d.day::date::text AS date,COALESCE(a.people,0)::int AS attendance,
             COALESCE(p.daily_income,0)::numeric(12,2) AS "dailyIncome",COALESCE(p.payers,0)::int AS "dailyPayers"
           FROM generate_series($1::date,($2::date-INTERVAL '1 day'),'1 day') d(day)
@@ -72,7 +72,7 @@ function registerFinanceShopRoutes(app,pool,requireAdmin,requireDatabase) {
             WHERE payment_type='membership' AND plan_at_payment='Daily'
             AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date < $2::date GROUP BY 1) p ON p.day=d.day::date
           ORDER BY d.day
-        \`,[range.start,range.end]),
+        `,[range.start,range.end]),
         pool.query("SELECT category,COUNT(*)::int AS entries,SUM(amount)::numeric(12,2) AS total FROM gym_expenses WHERE expense_date >= $1::date AND expense_date < $2::date GROUP BY category ORDER BY category",[range.start,range.end]),
         pool.query("SELECT COUNT(*)::int AS sales,COALESCE(SUM(total_amount),0)::numeric(12,2) AS revenue,COALESCE(SUM(total_cost),0)::numeric(12,2) AS cost FROM shop_sales WHERE (sold_at AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (sold_at AT TIME ZONE 'Africa/Nairobi')::date < $2::date",[range.start,range.end]),
         pool.query("SELECT COALESCE(SUM(total_cost),0)::numeric(12,2) AS total FROM shop_stock_movements WHERE movement_type='purchase' AND (moved_at AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (moved_at AT TIME ZONE 'Africa/Nairobi')::date < $2::date",[range.start,range.end])
