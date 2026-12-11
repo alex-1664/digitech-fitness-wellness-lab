@@ -20,7 +20,7 @@ input,select{width:100%;padding:11px;border:1px solid var(--line);border-radius:
 </style></head><body>
 <header><strong>DigiTech Fitness & Wellness Gym · Finance</strong><nav><a href="/dashboard.html">Admin Dashboard</a> &nbsp; | &nbsp; <a href="/shop-admin.html">Gym Shop</a> &nbsp; | &nbsp; <a href="/shop.html" target="_blank">Public Shop</a></nav></header>
 <main>
-<div class="top"><div><h1>Financial management</h1><p>Monthly income, attendance, expenses and shop performance</p></div><div class="actions no-print"><input class="month" id="month" type="month"><button class="secondary" id="refresh">Refresh report</button><button class="primary" id="export">Export Excel CSV</button><button class="secondary" onclick="window.print()">Print / Save PDF</button></div></div>
+<div class="top"><div><h1>Financial management</h1><p>Monthly income, attendance, expenses and shop performance</p></div><div class="actions no-print"><input class="month" id="month" type="month"><button class="secondary" id="refresh">Refresh report</button><button class="primary" id="export">Export Excel (.xlsx)</button><button class="secondary" id="pdfExport">Save PDF</button></div></div>
 <div id="toast"></div>
 <div class="cards">
 <div class="card"><div class="label">Daily membership collections</div><div class="value" id="daily">KSh 0</div></div>
@@ -32,7 +32,7 @@ input,select{width:100%;padding:11px;border:1px solid var(--line);border-radius:
 <div class="card"><div class="label">Shop cost of items sold</div><div class="value" id="shopCost">KSh 0</div></div>
 <div class="card"><div class="label">Estimated operating profit</div><div class="value good" id="profit">KSh 0</div></div>
 </div>
-<div class="notice">Accounting note: membership income is counted when a payment is recorded. Attendance is shown separately by day. An unpaid visit is never counted as money received. Stock purchases are shown as cash outflow; shop profit deducts the cost of stock actually sold.</div>
+<div class="notice">Accounting note: membership income is counted when a payment is recorded. Attendance is shown separately by day. An unpaid visit is never counted as money received. Stock purchases are recorded as expenses and cash outflows. They are included once in monthly profit and loss; cost of sold stock is shown separately for information and is not deducted twice.</div>
 <div class="panel"><h2>Daily attendance and daily-plan income</h2><p class="muted">Daily collections are grouped by the date payment was received. Attendance counts show actual check-ins on that date.</p><div class="table-wrap"><table><thead><tr><th>Date</th><th>People attended</th><th>Daily members who paid</th><th>Daily income collected</th></tr></thead><tbody id="dailyBody"><tr><td colspan="4">Choose a month to load the report.</td></tr></tbody></table></div></div>
 <div class="grid">
 <section class="panel form-panel"><h2>Record gym expense</h2><form id="expenseForm" class="form">
@@ -45,6 +45,7 @@ input,select{width:100%;padding:11px;border:1px solid var(--line);border-radius:
 <div class="field full"><button class="primary" type="submit">Save expense</button></div></form></section>
 <section class="panel"><h2>Expense transactions this month</h2><div class="table-wrap"><table><thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Method</th><th>Amount</th></tr></thead><tbody id="expenseBody"><tr><td colspan="5">No expenses recorded.</td></tr></tbody></table></div></section>
 </div>
+<section class="panel"><h2>Registration fee transactions</h2><div class="table-wrap"><table><thead><tr><th>Date</th><th>Member</th><th>Member ID</th><th>Method</th><th>Reference</th><th>Registration fee</th></tr></thead><tbody id="registrationBody"><tr><td colspan="6">No registration fees recorded.</td></tr></tbody></table></div></section>
 <section class="panel"><h2>Monthly income breakdown</h2><div class="table-wrap"><table><thead><tr><th>Income category</th><th>Amount</th></tr></thead><tbody id="incomeBody"></tbody></table></div></section>
 <p class="muted">All amounts are in Kenyan Shillings. Reports use Kenya local dates (Africa/Nairobi).</p>
-</main><script src="/js/finance.js?v=1"></script></body></html>
+</main><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script><script src="/js/finance.js?v=2"></script></body></html>
