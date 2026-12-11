@@ -556,6 +556,25 @@ app.post("/api/attendance/scan", requireDatabase, async (req,res) => {
   finally{client.release();}
 });
 
+// Public member self check-in from the permanent gym QR code.
+const selfCheckinAttempts = new Map();
+function selfCheckinRateLimit(req,res,next) { const now=Date.now(); const recent=(selfCheckinAttempts.get(req.ip)||[]).filter(t=>now-t<10*60*1000); if(recent.length>=12) return res.status(429).json({error:"Too many attempts. Please wait a few minutes and try again."}); recent.push(now); selfCheckinAttempts.set(req.ip,recent); next(); }
+function normalizeKenyanPhone(value) { let phone=String(value||"").replace(/[\\s()+-]/g,""); if(/^0[17]\\d{8}$/.test(phone)) phone="254"+phone.slice(1); return phone; }
+app.post("/api/attendance/self-check-in", selfCheckinRateLimit, requireDatabase, async (req,res) => {
+  const memberId=String(req.body.memberId||"").trim(); const phone=normalizeKenyanPhone(req.body.phone);
+  if(!memberId || !/^254[17]\\d{8}$/.test(phone)) return res.status(400).json({error:"Enter your member ID and the phone number registered with DigiTech."});
+  const client=await pool.connect();
+  try { await client.query("BEGIN"); await client.query("SELECT pg_advisory_xact_lock(hashtext($1))",[memberId]);
+    const found=await client.query("SELECT member_id,name,phone,expires_on FROM members WHERE member_id=$1",[memberId]);
+    if(!found.rowCount || normalizeKenyanPhone(found.rows[0].phone)!==phone) { await client.query("ROLLBACK"); return res.status(404).json({error:"Member details could not be verified. Check your ID and registered phone number."}); }
+    const member=found.rows[0]; const today=(await client.query("SELECT (NOW() AT TIME ZONE 'Africa/Nairobi')::date AS today")).rows[0].today;
+    if(member.expires_on && member.expires_on<today) { await client.query("ROLLBACK"); return res.status(403).json({error:"Your membership has expired. Please renew at the gym before checking in."}); }
+    const duplicate=await client.query("SELECT id FROM attendance WHERE member_id=$1 AND (check_in AT TIME ZONE 'Africa/Nairobi')::date=(NOW() AT TIME ZONE 'Africa/Nairobi')::date LIMIT 1",[memberId]);
+    if(duplicate.rowCount) { await client.query("ROLLBACK"); return res.status(409).json({error:"Your attendance has already been recorded today.",name:member.name}); }
+    const saved=await client.query('INSERT INTO attendance(member_id) VALUES($1) RETURNING id,check_in AS "checkIn"',[memberId]); await client.query("COMMIT");
+    res.status(201).json({message:"Attendance recorded successfully. Welcome to DigiTech!",name:member.name,checkIn:saved.rows[0].checkIn});
+  } catch(error) { await client.query("ROLLBACK").catch(()=>{}); console.error("Member self check-in failed:",error.message); res.status(500).json({error:"Could not record attendance. Please ask the gym admin for help."}); } finally { client.release(); }
+});
 app.get("/api/attendance", requireAdmin, requireDatabase, async (req,res) => {
   try {
     const result=await pool.query(`SELECT a.id,a.member_id AS "memberId",m.name,a.check_in AS "checkIn",a.check_out AS "checkOut" FROM attendance a JOIN members m ON m.member_id=a.member_id ORDER BY a.check_in DESC LIMIT 500`);
@@ -636,6 +655,7 @@ app.post("/api/chat", chatRateLimit, async (req, res) => {
   }
 });
 
+app.get("/attendance-qr.html", (req,res) => isAuthenticated(req) ? res.sendFile(path.join(PUBLIC_DIR,"attendance-qr.html")) : res.redirect("/login.html"));
 app.use(express.static(PUBLIC_DIR, { index: false }));
 app.get("/health", (req, res) => res.status(databaseReady ? 200 : 503).json({
   status: databaseReady ? "ok" : "starting",
