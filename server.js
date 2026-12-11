@@ -426,7 +426,7 @@ app.post("/api/mpesa/stkpush", requireAdmin, requireDatabase, async (req,res) =>
       BusinessShortCode:config.shortcode,Password:password,Timestamp:timestamp,
       TransactionType:config.transactionType,Amount:amount,PartyA:phone,PartyB:config.shortcode,
       PhoneNumber:phone,CallBackURL:config.base+"/api/mpesa/callback/"+encodeURIComponent(process.env.MPESA_CALLBACK_TOKEN),
-      AccountReference:reference.slice(0,12),TransactionDesc:"DigiTech "+paymentType+" payment"
+      AccountReference:String(process.env.MPESA_ACCOUNT_REFERENCE || reference.slice(0,12)).slice(0,12),TransactionDesc:"DigiTech "+paymentType+" payment"
     };
     const response=await fetch(host+"/mpesa/stkpush/v1/processrequest",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(payload),signal:AbortSignal.timeout(20000)});
     const data=await response.json().catch(()=>({}));
