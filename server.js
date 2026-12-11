@@ -140,8 +140,8 @@ app.post("/api/auth/logout", (req, res) => {
   res.json({ ok: true });
 });
 
-app.get("/", (req, res) => res.redirect(isAuthenticated(req) ? "/dashboard.html" : "/login.html"));
-app.get("/index.html", (req, res, next) => isAuthenticated(req) ? res.sendFile(path.join(PUBLIC_DIR, "index.html")) : res.redirect("/login.html"));
+app.get("/", (req, res) => res.sendFile(path.join(PUBLIC_DIR, "index.html")));
+app.get("/index.html", (req, res) => res.sendFile(path.join(PUBLIC_DIR, "index.html")));
 app.get("/dashboard.html", (req, res, next) => isAuthenticated(req) ? res.sendFile(path.join(PUBLIC_DIR, "dashboard.html")) : res.redirect("/login.html"));
 
 function toMember(row) {
