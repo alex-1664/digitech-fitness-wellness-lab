@@ -74,7 +74,7 @@ function registerFinanceShopRoutes(app,pool,requireAdmin,requireDatabase) {
           ORDER BY d.day
         `,[range.start,range.end]),
         pool.query("SELECT category,COUNT(*)::int AS entries,SUM(amount)::numeric(12,2) AS total FROM gym_expenses WHERE expense_date >= $1::date AND expense_date < $2::date GROUP BY category ORDER BY category",[range.start,range.end]),
-        pool.query("SELECT id,category,description,amount,payment_method AS \\"paymentMethod\\",reference,expense_date AS \\"expenseDate\\" FROM gym_expenses WHERE expense_date >= $1::date AND expense_date < $2::date ORDER BY expense_date DESC,id DESC",[range.start,range.end]),
+        pool.query("SELECT id,category,description,amount,payment_method AS \"paymentMethod\",reference,expense_date AS \"expenseDate\" FROM gym_expenses WHERE expense_date >= $1::date AND expense_date < $2::date ORDER BY expense_date DESC,id DESC",[range.start,range.end]),
         pool.query("SELECT COUNT(*)::int AS sales,COALESCE(SUM(total_amount),0)::numeric(12,2) AS revenue,COALESCE(SUM(total_cost),0)::numeric(12,2) AS cost FROM shop_sales WHERE (sold_at AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (sold_at AT TIME ZONE 'Africa/Nairobi')::date < $2::date",[range.start,range.end]),
         pool.query("SELECT COALESCE(SUM(total_cost),0)::numeric(12,2) AS total FROM shop_stock_movements WHERE movement_type='purchase' AND (moved_at AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (moved_at AT TIME ZONE 'Africa/Nairobi')::date < $2::date",[range.start,range.end])
       ]);
