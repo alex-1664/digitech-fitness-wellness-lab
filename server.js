@@ -60,6 +60,27 @@ async function initializeDatabase() {
     )
   `);
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS mpesa_transactions (
+      id BIGSERIAL PRIMARY KEY,
+      request_reference TEXT NOT NULL UNIQUE,
+      member_id TEXT NOT NULL REFERENCES members(member_id) ON DELETE CASCADE,
+      amount NUMERIC(10,2) NOT NULL CHECK (amount > 0),
+      payment_type TEXT NOT NULL CHECK (payment_type IN ('registration','membership','other')),
+      phone TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'initiated' CHECK (status IN ('initiated','pending','success','failed')),
+      merchant_request_id TEXT,
+      checkout_request_id TEXT UNIQUE,
+      result_code TEXT,
+      result_description TEXT,
+      mpesa_receipt TEXT UNIQUE,
+      payment_id BIGINT REFERENCES payments(id),
+      callback_payload JSONB,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query("CREATE INDEX IF NOT EXISTS mpesa_transactions_member_created_idx ON mpesa_transactions(member_id, created_at DESC)");
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS attendance (
       id BIGSERIAL PRIMARY KEY,
       member_id TEXT NOT NULL REFERENCES members(member_id) ON DELETE CASCADE,
@@ -344,6 +365,130 @@ async function sendPaymentSms(member, amount, paymentType) {
     return { sent:false, message:"Payment saved; SMS service could not be reached." };
   }
 }
+
+
+function mpesaConfig() {
+  const required = ["MPESA_CONSUMER_KEY","MPESA_CONSUMER_SECRET","MPESA_SHORTCODE","MPESA_PASSKEY","APP_BASE_URL"];
+  const missing = required.filter(k => !process.env[k]);
+  if (missing.length) return { error: "M-Pesa is not configured in Render. Missing: " + missing.join(", ") };
+  const base = String(process.env.APP_BASE_URL).replace(/\/$/, "");
+  if (!base.startsWith("https://")) return { error: "APP_BASE_URL must be your public HTTPS Render URL." };
+  return {
+    base,
+    shortcode: process.env.MPESA_SHORTCODE,
+    passkey: process.env.MPESA_PASSKEY,
+    key: process.env.MPESA_CONSUMER_KEY,
+    secret: process.env.MPESA_CONSUMER_SECRET,
+    env: process.env.MPESA_ENV === "production" ? "production" : "sandbox",
+    transactionType: process.env.MPESA_TRANSACTION_TYPE || "CustomerPayBillOnline"
+  };
+}
+function mpesaPhone(value) {
+  let phone=String(value||"").replace(/[\\s()-]/g,"");
+  if(/^0[17]\\d{8}$/.test(phone)) phone="254"+phone.slice(1);
+  else if(/^\\+254[17]\\d{8}$/.test(phone)) phone=phone.slice(1);
+  if(!/^254[17]\\d{8}$/.test(phone)) throw new Error("Enter a valid Kenyan mobile number, for example 0712345678.");
+  return phone;
+}
+function mpesaTimestamp() {
+  return new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Nairobi",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"})
+    .format(new Date()).replace(/\\D/g,"");
+}
+async function mpesaAccessToken(config) {
+  const host=config.env==="production"?"https://api.safaricom.co.ke":"https://sandbox.safaricom.co.ke";
+  const auth=Buffer.from(config.key+":"+config.secret).toString("base64");
+  const response=await fetch(host+"/oauth/v1/generate?grant_type=client_credentials",{headers:{Authorization:"Basic "+auth,Accept:"application/json"},signal:AbortSignal.timeout(15000)});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok || !data.access_token) throw new Error(data.errorMessage||"Could not authenticate with Daraja.");
+  return {token:data.access_token,host};
+}
+app.post("/api/mpesa/stkpush", requireAdmin, requireDatabase, async (req,res) => {
+  const memberId=String(req.body.memberId||"").trim();
+  const amount=Number(req.body.amount);
+  const paymentType=String(req.body.paymentType||"membership");
+  if(!memberId || !Number.isSafeInteger(amount) || amount<=0 || !["registration","membership","other"].includes(paymentType))
+    return res.status(400).json({error:"Choose a member and enter a whole-number amount and payment type."});
+  const config=mpesaConfig();
+  if(config.error) return res.status(503).json({error:config.error});
+  let phone;
+  try { phone=mpesaPhone(req.body.phone || ""); }
+  catch(error) { return res.status(400).json({error:error.message}); }
+  const memberResult=await pool.query("SELECT member_id,name,phone FROM members WHERE member_id=$1",[memberId]);
+  if(!memberResult.rowCount) return res.status(404).json({error:"Member not found."});
+  const reference="DG"+Date.now().toString(36).toUpperCase()+crypto.randomBytes(3).toString("hex").toUpperCase();
+  try {
+    await pool.query("INSERT INTO mpesa_transactions(request_reference,member_id,amount,payment_type,phone,status) VALUES($1,$2,$3,$4,$5,'initiated')",[reference,memberId,amount,paymentType,phone]);
+    const {token,host}=await mpesaAccessToken(config);
+    const timestamp=mpesaTimestamp();
+    const password=Buffer.from(config.shortcode+config.passkey+timestamp).toString("base64");
+    const payload={
+      BusinessShortCode:config.shortcode,Password:password,Timestamp:timestamp,
+      TransactionType:config.transactionType,Amount:amount,PartyA:phone,PartyB:config.shortcode,
+      PhoneNumber:phone,CallBackURL:config.base+"/api/mpesa/callback",
+      AccountReference:reference.slice(0,12),TransactionDesc:"DigiTech "+paymentType+" payment"
+    };
+    const response=await fetch(host+"/mpesa/stkpush/v1/processrequest",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(payload),signal:AbortSignal.timeout(20000)});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok || data.ResponseCode!=="0" || !data.CheckoutRequestID) {
+      await pool.query("UPDATE mpesa_transactions SET status='failed',result_description=$2,updated_at=NOW() WHERE request_reference=$1",[reference,String(data.errorMessage||data.ResponseDescription||"Daraja rejected the STK request").slice(0,500)]);
+      return res.status(502).json({error:data.errorMessage||data.ResponseDescription||"Safaricom did not accept the STK request."});
+    }
+    await pool.query("UPDATE mpesa_transactions SET status='pending',merchant_request_id=$2,checkout_request_id=$3,updated_at=NOW() WHERE request_reference=$1",[reference,data.MerchantRequestID||null,data.CheckoutRequestID]);
+    res.status(202).json({message:"STK prompt sent to "+phone+". Ask the member to enter their M-Pesa PIN. Payment will be recorded after Safaricom confirms it.",reference,checkoutRequestId:data.CheckoutRequestID});
+  } catch(error) {
+    await pool.query("UPDATE mpesa_transactions SET status='failed',result_description=$2,updated_at=NOW() WHERE request_reference=$1",[reference,String(error.message).slice(0,500)]).catch(()=>{});
+    console.error("Daraja STK request failed:",error.message);
+    res.status(502).json({error:"Could not initiate M-Pesa payment. Check Daraja credentials and Render logs."});
+  }
+});
+app.post("/api/mpesa/callback", async (req,res) => {
+  // Daraja callback: acknowledge promptly; reconcile using the unique CheckoutRequestID.
+  res.status(200).json({ResultCode:0,ResultDesc:"Accepted"});
+  const callback=req.body&&req.body.Body&&req.body.Body.stkCallback;
+  if(!callback || !callback.CheckoutRequestID) return;
+  const checkoutId=String(callback.CheckoutRequestID);
+  const resultCode=String(callback.ResultCode);
+  const items=callback.CallbackMetadata&&Array.isArray(callback.CallbackMetadata.Item)?callback.CallbackMetadata.Item:[];
+  const meta={}; items.forEach(item=>{if(item&&item.Name)meta[item.Name]=item.Value;});
+  const client=await pool.connect().catch(()=>null);
+  if(!client) return;
+  try {
+    await client.query("BEGIN");
+    const found=await client.query("SELECT * FROM mpesa_transactions WHERE checkout_request_id=$1 FOR UPDATE",[checkoutId]);
+    if(!found.rowCount || found.rows[0].status==="success" || found.rows[0].status==="failed"){await client.query("COMMIT");return;}
+    const tx=found.rows[0];
+    if(resultCode!=="0") {
+      await client.query("UPDATE mpesa_transactions SET status='failed',result_code=$2,result_description=$3,callback_payload=$4::jsonb,updated_at=NOW() WHERE id=$1",[tx.id,resultCode,String(callback.ResultDesc||"Payment failed").slice(0,500),JSON.stringify(req.body)]);
+      await client.query("COMMIT");return;
+    }
+    const paidAmount=Number(meta.Amount);
+    const receipt=String(meta.MpesaReceiptNumber||"");
+    const paidPhone=String(meta.PhoneNumber||"");
+    if(!Number.isFinite(paidAmount)||paidAmount!==Number(tx.amount)||!receipt) {
+      await client.query("UPDATE mpesa_transactions SET status='failed',result_code=$2,result_description=$3,callback_payload=$4::jsonb,updated_at=NOW() WHERE id=$1",[tx.id,resultCode,"Callback amount/receipt validation failed",JSON.stringify(req.body)]);
+      await client.query("COMMIT");return;
+    }
+    const member=await client.query("SELECT member_id,name,phone,plan FROM members WHERE member_id=$1",[tx.member_id]);
+    if(!member.rowCount) throw new Error("Member linked to successful M-Pesa payment no longer exists.");
+    const payment=await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference) VALUES($1,$2,$3,'M-Pesa',$4) RETURNING id",[tx.member_id,paidAmount,tx.payment_type,receipt]);
+    if(tx.payment_type==="registration") await client.query("UPDATE members SET registration_fee=registration_fee+$2,updated_at=NOW() WHERE member_id=$1",[tx.member_id]);
+    if(tx.payment_type==="membership") {
+      const days=member.rows[0].plan==="Daily"?1:member.rows[0].plan==="Weekly"?7:30;
+      await client.query("UPDATE members SET membership_fee=membership_fee+$2,expires_on=(GREATEST(COALESCE(expires_on,CURRENT_DATE),CURRENT_DATE)+($3::text||' days')::interval)::date,updated_at=NOW() WHERE member_id=$1",[tx.member_id,paidAmount,days]);
+    }
+    await client.query("UPDATE mpesa_transactions SET status='success',result_code=$2,result_description=$3,mpesa_receipt=$4,payment_id=$5,callback_payload=$6::jsonb,updated_at=NOW() WHERE id=$1",[tx.id,resultCode,String(callback.ResultDesc||"Success").slice(0,500),receipt,payment.rows[0].id,JSON.stringify(req.body)]);
+    await client.query("COMMIT");
+    sendPaymentSms({name:member.rows[0].name,phone:member.rows[0].phone},paidAmount,tx.payment_type).catch(()=>{});
+  } catch(error) {
+    await client.query("ROLLBACK").catch(()=>{});
+    console.error("Daraja callback reconciliation failed:",error.message);
+  } finally { client.release(); }
+});
+app.get("/api/mpesa/status/:reference", requireAdmin, requireDatabase, async (req,res) => {
+  const result=await pool.query("SELECT request_reference AS reference,status,amount,payment_type AS \"paymentType\",phone,mpesa_receipt AS \"receipt\",result_description AS \"description\",created_at AS \"createdAt\" FROM mpesa_transactions WHERE request_reference=$1",[req.params.reference]);
+  if(!result.rowCount) return res.status(404).json({error:"M-Pesa request not found."});
+  res.json(result.rows[0]);
+});
 
 app.get("/api/payments", requireAdmin, requireDatabase, async (req,res) => {
   try {
