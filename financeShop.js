@@ -1,0 +1,168 @@
+"use strict";
+
+function monthBounds(value) {
+  const fallback = new Intl.DateTimeFormat("en-CA", {timeZone:"Africa/Nairobi",year:"numeric",month:"2-digit"}).format(new Date());
+  const month = /^\d{4}-\d{2}$/.test(String(value || "")) ? String(value) : fallback;
+  const [year, mon] = month.split("-").map(Number);
+  if (mon < 1 || mon > 12) throw new Error("Choose a valid month.");
+  return {month, start:year+"-"+String(mon).padStart(2,"0")+"-01", end:new Date(Date.UTC(year,mon,1)).toISOString().slice(0,10)};
+}
+function validAmount(value) { const n=Number(value); return Number.isFinite(n)&&n>0&&n<=100000000?n:null; }
+function safeText(value,max=160) { return String(value||"").trim().slice(0,max); }
+
+async function initializeFinanceShop(pool) {
+  await pool.query("ALTER TABLE payments ADD COLUMN IF NOT EXISTS plan_at_payment TEXT");
+  await pool.query("UPDATE payments p SET plan_at_payment=m.plan FROM members m WHERE p.member_id=m.member_id AND p.payment_type='membership' AND p.plan_at_payment IS NULL");
+  await pool.query(\`
+    CREATE TABLE IF NOT EXISTS gym_expenses (
+      id BIGSERIAL PRIMARY KEY, category TEXT NOT NULL, description TEXT NOT NULL,
+      amount NUMERIC(12,2) NOT NULL CHECK(amount>0), payment_method TEXT NOT NULL DEFAULT 'Cash',
+      reference TEXT NOT NULL DEFAULT '', expense_date DATE NOT NULL DEFAULT CURRENT_DATE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )\`);
+  await pool.query(\`
+    CREATE TABLE IF NOT EXISTS shop_products (
+      id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
+      image_url TEXT NOT NULL DEFAULT '', price NUMERIC(12,2) NOT NULL CHECK(price>=0),
+      cost_price NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK(cost_price>=0),
+      stock_qty INTEGER NOT NULL DEFAULT 0 CHECK(stock_qty>=0), sizes JSONB NOT NULL DEFAULT '[]'::jsonb,
+      active BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    \`);
+  await pool.query(\`
+    CREATE TABLE IF NOT EXISTS shop_sales (
+      id BIGSERIAL PRIMARY KEY, customer_name TEXT NOT NULL DEFAULT '', customer_phone TEXT NOT NULL DEFAULT '',
+      total_amount NUMERIC(12,2) NOT NULL CHECK(total_amount>=0), total_cost NUMERIC(12,2) NOT NULL DEFAULT 0,
+      payment_method TEXT NOT NULL DEFAULT 'Cash', reference TEXT NOT NULL DEFAULT '',
+      source TEXT NOT NULL DEFAULT 'gym' CHECK(source IN ('gym','website')), sold_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    \`);
+  await pool.query(\`
+    CREATE TABLE IF NOT EXISTS shop_sale_items (
+      id BIGSERIAL PRIMARY KEY, sale_id BIGINT NOT NULL REFERENCES shop_sales(id) ON DELETE CASCADE,
+      product_id BIGINT NOT NULL REFERENCES shop_products(id) ON DELETE RESTRICT,
+      product_name TEXT NOT NULL, size TEXT NOT NULL DEFAULT '', quantity INTEGER NOT NULL CHECK(quantity>0),
+      unit_price NUMERIC(12,2) NOT NULL, unit_cost NUMERIC(12,2) NOT NULL DEFAULT 0
+    \`);
+  await pool.query(\`
+    CREATE TABLE IF NOT EXISTS shop_stock_movements (
+      id BIGSERIAL PRIMARY KEY, product_id BIGINT NOT NULL REFERENCES shop_products(id) ON DELETE RESTRICT,
+      movement_type TEXT NOT NULL CHECK(movement_type IN ('purchase','sale','adjustment')),
+      quantity INTEGER NOT NULL CHECK(quantity>0), unit_cost NUMERIC(12,2) NOT NULL DEFAULT 0,
+      total_cost NUMERIC(12,2) NOT NULL DEFAULT 0, reference TEXT NOT NULL DEFAULT '',
+      payment_method TEXT NOT NULL DEFAULT 'Cash', moved_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    \`);
+  await pool.query("CREATE INDEX IF NOT EXISTS gym_expenses_date_idx ON gym_expenses(expense_date)");
+  await pool.query("CREATE INDEX IF NOT EXISTS shop_sales_date_idx ON shop_sales(sold_at)");
+  await pool.query("CREATE INDEX IF NOT EXISTS shop_stock_product_idx ON shop_stock_movements(product_id,moved_at)");
+}
+
+function registerFinanceShopRoutes(app,pool,requireAdmin,requireDatabase) {
+  app.get("/api/finance/report",requireAdmin,requireDatabase,async(req,res)=>{
+    let range; try{range=monthBounds(req.query.month);}catch(e){return res.status(400).json({error:e.message});}
+    try{
+      const [income,attendance,expenses,shop,stock]=await Promise.all([
+        pool.query("SELECT payment_type AS \"paymentType\",COALESCE(plan_at_payment,'Unknown') AS plan,COUNT(*)::int AS transactions,COALESCE(SUM(amount),0)::numeric(12,2) AS total FROM payments WHERE (paid_at AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date < $2::date GROUP BY payment_type,plan_at_payment ORDER BY payment_type,plan_at_payment",[range.start,range.end]),
+        pool.query(\`
+          SELECT d.day::date::text AS date,COALESCE(a.people,0)::int AS attendance,
+            COALESCE(p.daily_income,0)::numeric(12,2) AS "dailyIncome",COALESCE(p.payers,0)::int AS "dailyPayers"
+          FROM generate_series($1::date,($2::date-INTERVAL '1 day'),'1 day') d(day)
+          LEFT JOIN (SELECT (check_in AT TIME ZONE 'Africa/Nairobi')::date day,COUNT(*)::int people FROM attendance
+            WHERE (check_in AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (check_in AT TIME ZONE 'Africa/Nairobi')::date < $2::date GROUP BY 1) a ON a.day=d.day::date
+          LEFT JOIN (SELECT (paid_at AT TIME ZONE 'Africa/Nairobi')::date day,SUM(amount) daily_income,COUNT(*)::int payers FROM payments
+            WHERE payment_type='membership' AND plan_at_payment='Daily'
+            AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date < $2::date GROUP BY 1) p ON p.day=d.day::date
+          ORDER BY d.day
+        \`,[range.start,range.end]),
+        pool.query("SELECT category,COUNT(*)::int AS entries,SUM(amount)::numeric(12,2) AS total FROM gym_expenses WHERE expense_date >= $1::date AND expense_date < $2::date GROUP BY category ORDER BY category",[range.start,range.end]),
+        pool.query("SELECT COUNT(*)::int AS sales,COALESCE(SUM(total_amount),0)::numeric(12,2) AS revenue,COALESCE(SUM(total_cost),0)::numeric(12,2) AS cost FROM shop_sales WHERE (sold_at AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (sold_at AT TIME ZONE 'Africa/Nairobi')::date < $2::date",[range.start,range.end]),
+        pool.query("SELECT COALESCE(SUM(total_cost),0)::numeric(12,2) AS total FROM shop_stock_movements WHERE movement_type='purchase' AND (moved_at AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (moved_at AT TIME ZONE 'Africa/Nairobi')::date < $2::date",[range.start,range.end])
+      ]);
+      const sum=rows=>rows.reduce((n,r)=>n+Number(r.total||0),0);
+      const daily=sum(income.rows.filter(r=>r.paymentType==="membership"&&r.plan==="Daily"));
+      const weekly=sum(income.rows.filter(r=>r.paymentType==="membership"&&r.plan==="Weekly"));
+      const monthly=sum(income.rows.filter(r=>r.paymentType==="membership"&&r.plan==="Monthly"));
+      const registration=sum(income.rows.filter(r=>r.paymentType==="registration"));
+      const other=sum(income.rows.filter(r=>r.paymentType==="other"));
+      const shopRevenue=Number(shop.rows[0].revenue||0),shopCost=Number(shop.rows[0].cost||0);
+      const expenseTotal=sum(expenses.rows),stockPurchases=Number(stock.rows[0].total||0);
+      const memberRevenue=daily+weekly+monthly+registration+other,revenue=memberRevenue+shopRevenue;
+      res.json({month:range.month,income:{daily,weekly,monthly,registration,other,shop:shopRevenue,total:revenue},
+        attendance:attendance.rows,expenses:expenses.rows,expenseTotal,
+        shop:{sales:Number(shop.rows[0].sales),revenue:shopRevenue,cost:shopCost,profit:shopRevenue-shopCost},
+        stockPurchases,profit:revenue-shopCost-expenseTotal,cashflow:revenue-expenseTotal-stockPurchases});
+    }catch(e){console.error("Finance report failed:",e.message);res.status(500).json({error:"Could not generate the financial report."});}
+  });
+
+  app.post("/api/finance/expenses",requireAdmin,requireDatabase,async(req,res)=>{
+    const category=safeText(req.body.category,80),description=safeText(req.body.description,220);
+    const amount=validAmount(req.body.amount),method=safeText(req.body.paymentMethod||"Cash",40),date=String(req.body.expenseDate||"");
+    if(!category||!description||!amount||! /^\d{4}-\d{2}-\d{2}$/.test(date))return res.status(400).json({error:"Enter category, description, valid amount and expense date."});
+    try{const saved=await pool.query("INSERT INTO gym_expenses(category,description,amount,payment_method,reference,expense_date) VALUES($1,$2,$3,$4,$5,$6::date) RETURNING id,category,description,amount,payment_method AS \"paymentMethod\",reference,expense_date AS \"expenseDate\"",
+      [category,description,amount,method,safeText(req.body.reference,100),date]);res.status(201).json({message:"Expense saved.",expense:saved.rows[0]});}
+    catch(e){console.error("Expense save failed:",e.message);res.status(500).json({error:"Could not save expense."});}
+  });
+
+  app.get("/api/shop/products",async(req,res)=>{
+    if(!pool||!req.app.locals.databaseReady)return res.status(503).json({error:"Shop is temporarily unavailable."});
+    try{const r=await pool.query("SELECT id,name,description,image_url AS \"imageUrl\",price,stock_qty AS \"stockQty\",sizes FROM shop_products WHERE active=TRUE ORDER BY created_at DESC");res.json(r.rows);}
+    catch(e){console.error("Public shop products failed:",e.message);res.status(500).json({error:"Could not load shop products."});}
+  });
+  app.get("/api/shop/admin/products",requireAdmin,requireDatabase,async(req,res)=>{
+    try{const r=await pool.query("SELECT id,name,description,image_url AS \"imageUrl\",price,cost_price AS \"costPrice\",stock_qty AS \"stockQty\",sizes,active FROM shop_products ORDER BY created_at DESC");res.json(r.rows);}
+    catch(e){console.error("Admin products failed:",e.message);res.status(500).json({error:"Could not load products."});}
+  });
+  app.post("/api/shop/products",requireAdmin,requireDatabase,async(req,res)=>{
+    const name=safeText(req.body.name,100),description=safeText(req.body.description,500),price=Number(req.body.price),cost=Number(req.body.costPrice||0),image=safeText(req.body.imageUrl,2000);
+    const sizes=Array.isArray(req.body.sizes)?req.body.sizes.map(x=>safeText(x,12)).filter(Boolean).slice(0,12):[];
+    if(!name||!Number.isFinite(price)||price<0||!Number.isFinite(cost)||cost<0||(image&&!/^https:\/\//i.test(image)))return res.status(400).json({error:"Enter a name, valid prices and an HTTPS image URL."});
+    try{const r=await pool.query("INSERT INTO shop_products(name,description,image_url,price,cost_price,sizes) VALUES($1,$2,$3,$4,$5,$6::jsonb) RETURNING id,name,price,cost_price AS \"costPrice\",stock_qty AS \"stockQty\",sizes,active",
+      [name,description,image,price,cost,JSON.stringify(sizes)]);res.status(201).json({message:"Product added.",product:r.rows[0]});}
+    catch(e){console.error("Product create failed:",e.message);res.status(500).json({error:"Could not add product."});}
+  });
+  app.put("/api/shop/products/:id",requireAdmin,requireDatabase,async(req,res)=>{
+    const id=Number(req.params.id),name=safeText(req.body.name,100),description=safeText(req.body.description,500),price=Number(req.body.price),cost=Number(req.body.costPrice||0),image=safeText(req.body.imageUrl,2000);
+    const sizes=Array.isArray(req.body.sizes)?req.body.sizes.map(x=>safeText(x,12)).filter(Boolean).slice(0,12):[];
+    if(!Number.isInteger(id)||id<1||!name||!Number.isFinite(price)||price<0||!Number.isFinite(cost)||cost<0||(image&&!/^https:\/\//i.test(image)))return res.status(400).json({error:"Enter valid product details."});
+    try{const r=await pool.query("UPDATE shop_products SET name=$2,description=$3,image_url=$4,price=$5,cost_price=$6,sizes=$7::jsonb,active=$8,updated_at=NOW() WHERE id=$1 RETURNING id,name,price,cost_price AS \"costPrice\",stock_qty AS \"stockQty\",sizes,active",
+      [id,name,description,image,price,cost,JSON.stringify(sizes),req.body.active!==false]);if(!r.rowCount)return res.status(404).json({error:"Product not found."});res.json({message:"Product updated.",product:r.rows[0]});}
+    catch(e){console.error("Product update failed:",e.message);res.status(500).json({error:"Could not update product."});}
+  });
+  app.post("/api/shop/stock",requireAdmin,requireDatabase,async(req,res)=>{
+    const id=Number(req.body.productId),quantity=Number(req.body.quantity),unitCost=Number(req.body.unitCost);
+    if(!Number.isInteger(id)||id<1||!Number.isInteger(quantity)||quantity<1||quantity>100000||!Number.isFinite(unitCost)||unitCost<0)return res.status(400).json({error:"Enter product, whole-number quantity and valid unit cost."});
+    const c=await pool.connect();try{await c.query("BEGIN");const p=await c.query("SELECT id FROM shop_products WHERE id=$1 FOR UPDATE",[id]);
+      if(!p.rowCount){await c.query("ROLLBACK");return res.status(404).json({error:"Product not found."});}
+      await c.query("UPDATE shop_products SET stock_qty=stock_qty+$2,cost_price=$3,updated_at=NOW() WHERE id=$1",[id,quantity,unitCost]);
+      await c.query("INSERT INTO shop_stock_movements(product_id,movement_type,quantity,unit_cost,total_cost,reference,payment_method) VALUES($1,'purchase',$2,$3,$4,$5,$6)",
+        [id,quantity,unitCost,quantity*unitCost,safeText(req.body.reference,100),safeText(req.body.paymentMethod||"Cash",40)]);
+      await c.query("COMMIT");res.status(201).json({message:"Stock purchase recorded and stock updated."});
+    }catch(e){await c.query("ROLLBACK").catch(()=>{});console.error("Stock purchase failed:",e.message);res.status(500).json({error:"Could not record stock purchase."});}finally{c.release();}
+  });
+  app.post("/api/shop/sales",requireAdmin,requireDatabase,async(req,res)=>{
+    const items=Array.isArray(req.body.items)?req.body.items:[];if(!items.length||items.length>30)return res.status(400).json({error:"Add at least one product to the sale."});
+    const c=await pool.connect();try{await c.query("BEGIN");let total=0,cost=0;const chosen=[];
+      for(const item of items){const id=Number(item.productId),quantity=Number(item.quantity),size=safeText(item.size,12);
+        if(!Number.isInteger(id)||id<1||!Number.isInteger(quantity)||quantity<1||quantity>1000)throw new Error("Check product quantities.");
+        const p=await c.query("SELECT * FROM shop_products WHERE id=$1 AND active=TRUE FOR UPDATE",[id]);
+        if(!p.rowCount)throw new Error("A selected product is unavailable.");const product=p.rows[0];
+        if(Number(product.stock_qty)<quantity)throw new Error("Not enough stock for "+product.name+".");
+        const unitPrice=Number(product.price),unitCost=Number(product.cost_price);total+=unitPrice*quantity;cost+=unitCost*quantity;
+        chosen.push({id,name:product.name,size,quantity,unitPrice,unitCost});
+      }
+      const sale=await c.query("INSERT INTO shop_sales(customer_name,customer_phone,total_amount,total_cost,payment_method,reference,source) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id",
+        [safeText(req.body.customerName,120),safeText(req.body.customerPhone,30),total,cost,safeText(req.body.paymentMethod||"Cash",40),safeText(req.body.reference,100),req.body.source==="website"?"website":"gym"]);
+      for(const item of chosen){await c.query("INSERT INTO shop_sale_items(sale_id,product_id,product_name,size,quantity,unit_price,unit_cost) VALUES($1,$2,$3,$4,$5,$6,$7)",
+        [sale.rows[0].id,item.id,item.name,item.size,item.quantity,item.unitPrice,item.unitCost]);
+        await c.query("UPDATE shop_products SET stock_qty=stock_qty-$2,updated_at=NOW() WHERE id=$1",[item.id,item.quantity]);
+        await c.query("INSERT INTO shop_stock_movements(product_id,movement_type,quantity,unit_cost,total_cost,reference,payment_method) VALUES($1,'sale',$2,$3,$4,$5,$6)",
+          [item.id,item.quantity,item.unitCost,item.unitCost*item.quantity,"Sale #"+sale.rows[0].id,safeText(req.body.paymentMethod||"Cash",40)]);
+      }
+      await c.query("COMMIT");res.status(201).json({message:"Sale recorded and stock reduced.",saleId:sale.rows[0].id,total});
+    }catch(e){await c.query("ROLLBACK").catch(()=>{});console.error("Shop sale failed:",e.message);res.status(400).json({error:e.message||"Could not record sale."});}finally{c.release();}
+  });
+  app.get("/api/shop/sales",requireAdmin,requireDatabase,async(req,res)=>{
+    try{const range=monthBounds(req.query.month);const r=await pool.query("SELECT id,customer_name AS \"customerName\",customer_phone AS \"customerPhone\",total_amount AS total,payment_method AS \"paymentMethod\",source,sold_at AS \"soldAt\" FROM shop_sales WHERE (sold_at AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (sold_at AT TIME ZONE 'Africa/Nairobi')::date < $2::date ORDER BY sold_at DESC LIMIT 300",[range.start,range.end]);res.json(r.rows);}
+    catch(e){console.error("Shop sales list failed:",e.message);res.status(500).json({error:"Could not load shop sales."});}
+  });
+}
+module.exports={initializeFinanceShop,registerFinanceShopRoutes};
