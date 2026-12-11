@@ -368,7 +368,7 @@ async function sendPaymentSms(member, amount, paymentType) {
 
 
 function mpesaConfig() {
-  const required = ["MPESA_CONSUMER_KEY","MPESA_CONSUMER_SECRET","MPESA_SHORTCODE","MPESA_PASSKEY","APP_BASE_URL"];
+  const required = ["MPESA_CONSUMER_KEY","MPESA_CONSUMER_SECRET","MPESA_SHORTCODE","MPESA_PASSKEY","MPESA_CALLBACK_TOKEN","APP_BASE_URL"];
   const missing = required.filter(k => !process.env[k]);
   if (missing.length) return { error: "M-Pesa is not configured in Render. Missing: " + missing.join(", ") };
   const base = String(process.env.APP_BASE_URL).replace(/\/$/, "");
@@ -424,7 +424,7 @@ app.post("/api/mpesa/stkpush", requireAdmin, requireDatabase, async (req,res) =>
     const payload={
       BusinessShortCode:config.shortcode,Password:password,Timestamp:timestamp,
       TransactionType:config.transactionType,Amount:amount,PartyA:phone,PartyB:config.shortcode,
-      PhoneNumber:phone,CallBackURL:config.base+"/api/mpesa/callback",
+      PhoneNumber:phone,CallBackURL:config.base+"/api/mpesa/callback/"+encodeURIComponent(process.env.MPESA_CALLBACK_TOKEN),
       AccountReference:reference.slice(0,12),TransactionDesc:"DigiTech "+paymentType+" payment"
     };
     const response=await fetch(host+"/mpesa/stkpush/v1/processrequest",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(payload),signal:AbortSignal.timeout(20000)});
@@ -441,7 +441,8 @@ app.post("/api/mpesa/stkpush", requireAdmin, requireDatabase, async (req,res) =>
     res.status(502).json({error:"Could not initiate M-Pesa payment. Check Daraja credentials and Render logs."});
   }
 });
-app.post("/api/mpesa/callback", async (req,res) => {
+app.post("/api/mpesa/callback/:token", async (req,res) => {
+  if(!safeEqual(req.params.token,process.env.MPESA_CALLBACK_TOKEN)) return res.status(404).json({error:"Not found."});
   // Daraja callback: acknowledge promptly; reconcile using the unique CheckoutRequestID.
   res.status(200).json({ResultCode:0,ResultDesc:"Accepted"});
   const callback=req.body&&req.body.Body&&req.body.Body.stkCallback;
