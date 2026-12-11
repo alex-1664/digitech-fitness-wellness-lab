@@ -31,7 +31,7 @@ button{border:0;border-radius:8px;padding:10px 14px;font-weight:bold;cursor:poin
 <div class="field"><label>Paid using</label><select id="stockMethod"><option>Cash</option><option>M-Pesa</option><option>Bank</option></select></div>
 <div class="field"><label>Supplier / receipt reference</label><input id="stockReference" maxlength="100"></div>
 <div class="field full"><button class="primary" type="submit">Save stock purchase</button></div>
-</form><p class="muted">Stock purchases are recorded as inventory cash outflow, not duplicated as operating expenses. Cost of sold items is deducted when calculating shop profit.</p></section>
+</form><p class="muted">Every stock purchase automatically updates inventory and is also recorded under Finance → Expenses as Stock purchases. It is counted once in the monthly profit and loss.</p></section>
 </div>
 <section class="panel"><h2>Record a sale</h2><form id="saleForm" class="form">
 <div class="field"><label>Product</label><select id="saleProduct" required></select></div>
