@@ -70,9 +70,14 @@
     $("paymentsBody").innerHTML=payments.map(p=>'<tr><td>'+dateOnly(p.paidAt)+'</td><td>'+safe(p.name)+'</td><td>'+safe(p.paymentType)+'</td><td>'+safe(p.method)+'</td><td>'+money(p.amount)+'</td><td>'+safe(p.reference||"—")+'</td></tr>').join("")||'<tr><td colspan="6" class="empty">No payments recorded yet.</td></tr>';
   }
   function renderAttendance(){
-    const todayKey=new Date().toLocaleDateString("en-CA");
-    $("todayAttendance").textContent=attendance.filter(a=>new Date(a.checkIn).toLocaleDateString("en-CA")===todayKey).length;
-    $("attendanceBody").innerHTML=attendance.map(a=>'<tr><td>'+dateOnly(a.checkIn)+'</td><td>'+safe(a.name)+'</td><td>'+safe(a.memberId)+'</td><td>'+new Date(a.checkIn).toLocaleTimeString("en-KE",{hour:"2-digit",minute:"2-digit"})+'</td><td>'+(a.checkOut?new Date(a.checkOut).toLocaleTimeString("en-KE",{hour:"2-digit",minute:"2-digit"}):'<span class="badge warn">Still in</span>')+'</td></tr>').join("")||'<tr><td colspan="5" class="empty">No attendance records yet.</td></tr>';
+    const todayKey=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});
+    const todayRows=attendance.filter(a=>new Date(a.checkIn).toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"})===todayKey);
+    const present=new Set(todayRows.map(a=>a.memberId));
+    $("todayAttendance").textContent=todayRows.length;
+    $("attendanceBody").innerHTML=attendance.map(a=>'<tr><td>'+dateOnly(a.checkIn)+'</td><td>'+safe(a.name)+'</td><td>'+safe(a.memberId)+'</td><td>'+new Date(a.checkIn).toLocaleTimeString("en-KE",{timeZone:"Africa/Nairobi",hour:"2-digit",minute:"2-digit"})+'</td><td>'+(a.checkOut?new Date(a.checkOut).toLocaleTimeString("en-KE",{timeZone:"Africa/Nairobi",hour:"2-digit",minute:"2-digit"}):'<span class="badge warn">Still in</span>')+'</td></tr>').join("")||'<tr><td colspan="5" class="empty">No attendance records yet.</td></tr>';
+    const q=($("attendanceSearch")?.value||"").trim().toLowerCase();
+    const visible=members.filter(m=>[m.name,m.id].some(v=>String(v||"").toLowerCase().includes(q)));
+    $("attendanceChecklistBody").innerHTML=visible.map(m=>'<tr><td><input type="checkbox" class="attendance-pick" value="'+safe(m.id)+'" '+(present.has(m.id)?'disabled':'')+'></td><td>'+safe(m.name)+'</td><td>'+safe(m.id)+'</td><td>'+safe(m.plan)+'</td><td>'+(present.has(m.id)?'<span class="badge">Present</span>':'<span class="badge warn">Not marked</span>')+'</td></tr>').join("")||'<tr><td colspan="5" class="empty">No matching members.</td></tr>';
   }
   async function refresh(){
     const results=await Promise.all([api("/api/members"),api("/api/payments"),api("/api/attendance")]);
@@ -131,6 +136,40 @@
   }
   $("attendanceForm").addEventListener("submit",e=>{e.preventDefault();attendanceAction("check-in");});
   $("checkoutBtn").addEventListener("click",()=>attendanceAction("check-out"));
+  let attendanceScanner=null, scanBusy=false;
+  $("startAttendanceScanner").addEventListener("click",async()=>{
+    if(!window.Html5Qrcode){toast("QR scanner library could not load. Refresh the page.");return;}
+    if(attendanceScanner)return;
+    attendanceScanner=new Html5Qrcode("attendanceQrReader");
+    try{
+      await attendanceScanner.start({facingMode:"environment"},{fps:10,qrbox:{width:230,height:230}},async decoded=>{
+        if(scanBusy)return;scanBusy=true;
+        try{
+          const qr=JSON.parse(decoded);
+          if(!qr.memberId||!qr.token)throw new Error("This is not a DigiTech member QR card.");
+          const result=await api("/api/attendance/scan",{method:"POST",body:JSON.stringify({memberId:qr.memberId,token:qr.token})});
+          $("qrScanStatus").textContent="✓ "+result.name+" — attendance submitted successfully.";
+          toast(result.message);await refresh();
+        }catch(err){$("qrScanStatus").textContent=err.message;toast(err.message);}
+        finally{setTimeout(()=>{scanBusy=false;},1800);}
+      });
+      $("qrScanStatus").textContent="Camera active. Hold a member QR card in front of the camera.";
+    }catch(err){attendanceScanner=null;$("qrScanStatus").textContent="Camera could not start: "+err.message;toast("Allow camera access and use the secure HTTPS website.");}
+  });
+  $("stopAttendanceScanner").addEventListener("click",async()=>{
+    if(attendanceScanner){try{await attendanceScanner.stop();await attendanceScanner.clear();}catch(_){}attendanceScanner=null;}
+    $("qrScanStatus").textContent="Scanner stopped.";
+  });
+  $("attendanceSearch").addEventListener("input",renderAttendance);
+  $("markSelectedPresent").addEventListener("click",async()=>{
+    const ids=[...document.querySelectorAll(".attendance-pick:checked")].map(el=>el.value);
+    if(!ids.length){toast("Tick at least one member first.");return;}
+    let saved=0,failed=[];
+    for(const memberId of ids){try{await api("/api/attendance/check-in",{method:"POST",body:JSON.stringify({memberId})});saved++;}catch(err){failed.push(memberId+": "+err.message);}}
+    await refresh();
+    toast(saved+" member(s) marked present."+ (failed.length?" "+failed.join(" | "):""));
+  });
+  $("exportAttendance").addEventListener("click",()=>downloadCSV("digitech-attendance.csv",[["Date","Member","Member ID","Check-in","Check-out"],...attendance.map(a=>[a.checkIn,a.name,a.memberId,a.checkIn,a.checkOut||"Still in"])]));
   function downloadCSV(name,rows){
     const csv=rows.map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\n");
     const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);
