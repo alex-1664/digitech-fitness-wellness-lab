@@ -103,8 +103,25 @@
     try{await api("/delete-member/"+encodeURIComponent(id),{method:"DELETE"});await refresh();toast("Member deleted.");}catch(err){toast(err.message);}
   }
   $("paymentForm").addEventListener("submit",async e=>{
-    e.preventDefault();try{
-      const result=await api("/api/payments",{method:"POST",body:JSON.stringify({memberId:$("pMember").value,amount:Number($("pAmount").value),paymentType:$("pType").value,method:$("pMethod").value,reference:$("pReference").value.trim()})});
+    e.preventDefault();
+    try{
+      const memberId=$("pMember").value, amount=Number($("pAmount").value), paymentType=$("pType").value, method=$("pMethod").value;
+      if(method==="M-Pesa"){
+        const member=members.find(m=>m.id===memberId);
+        if(!member) throw new Error("Select a member first.");
+        const result=await api("/api/mpesa/stkpush",{method:"POST",body:JSON.stringify({memberId,amount,paymentType,phone:member.phone})});
+        toast(result.message);
+        $("pReference").value=result.reference;
+        for(let attempt=0;attempt<12;attempt++){
+          await new Promise(resolve=>setTimeout(resolve,5000));
+          const status=await api("/api/mpesa/status/"+encodeURIComponent(result.reference));
+          if(status.status==="success"){await refresh();toast("M-Pesa payment confirmed. Receipt: "+(status.receipt||"saved"));return;}
+          if(status.status==="failed"){toast("M-Pesa payment failed: "+(status.description||"Please try again."));return;}
+        }
+        toast("Payment is still pending. Check the transaction reference in the payment screen shortly.");
+        return;
+      }
+      const result=await api("/api/payments",{method:"POST",body:JSON.stringify({memberId,amount,paymentType,method,reference:$("pReference").value.trim()})});
       $("paymentForm").reset();await refresh();toast(result.message+" "+(result.smsMessage||""));
     }catch(err){toast(err.message);}
   });
