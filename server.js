@@ -3,6 +3,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { Pool } = require("pg");
 const OpenAI = require("openai");
+const { initializeFinanceShop, registerFinanceShopRoutes } = require("./financeShop");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -93,6 +94,7 @@ async function initializeDatabase() {
   `);
   await pool.query("CREATE TABLE IF NOT EXISTS site_settings (key TEXT PRIMARY KEY, value JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await pool.query("CREATE TABLE IF NOT EXISTS admin_credentials (username TEXT PRIMARY KEY, password_hash TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await initializeFinanceShop(pool);
   databaseReady = true;
 }
 function requireDatabase(req, res, next) {
@@ -302,8 +304,8 @@ app.post(["/add-member", "/api/members"], requireAdmin, requireDatabase, async (
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,CURRENT_DATE,$10,$11::jsonb,CASE WHEN NULLIF($9::text,'0') IS NOT NULL THEN CURRENT_DATE + CASE $7::text WHEN 'Daily' THEN 1 WHEN 'Weekly' THEN 7 ELSE 30 END ELSE NULL END) RETURNING *`,
       [m.id,m.name,m.phone,m.emergencyName,m.emergencyPhone,m.weight,m.plan,m.regFee,m.membershipFee,m.photo || null,JSON.stringify(weights)]
     );
-    if (m.regFee > 0) await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference) VALUES($1,$2,'registration','Opening balance','Registration at sign-up')",[m.id,m.regFee]);
-    if (m.membershipFee > 0) await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference) VALUES($1,$2,'membership','Opening balance','Membership at sign-up')",[m.id,m.membershipFee]);
+    if (m.regFee > 0) await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference,plan_at_payment) VALUES($1,$2,'registration','Opening balance','Registration at sign-up',$3)",[m.id,m.regFee,m.plan]);
+    if (m.membershipFee > 0) await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference,plan_at_payment) VALUES($1,$2,'membership','Opening balance','Membership at sign-up',$3)",[m.id,m.membershipFee,m.plan]);
     await client.query("COMMIT");
     const sms = await sendRegistrationSms(m);
     const responsePayload = {
@@ -512,7 +514,7 @@ app.post("/api/mpesa/callback/:token", async (req,res) => {
     }
     const member=await client.query("SELECT member_id,name,phone,plan FROM members WHERE member_id=$1",[tx.member_id]);
     if(!member.rowCount) throw new Error("Member linked to successful M-Pesa payment no longer exists.");
-    const payment=await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference) VALUES($1,$2,$3,'M-Pesa',$4) RETURNING id",[tx.member_id,paidAmount,tx.payment_type,receipt]);
+    const payment=await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference,plan_at_payment) VALUES($1,$2,$3,'M-Pesa',$4,$5) RETURNING id",[tx.member_id,paidAmount,tx.payment_type,receipt,member.rows[0].plan]);
     if(tx.payment_type==="registration") await client.query("UPDATE members SET registration_fee=registration_fee+$2,updated_at=NOW() WHERE member_id=$1",[tx.member_id]);
     if(tx.payment_type==="membership") {
       const days=member.rows[0].plan==="Daily"?1:member.rows[0].plan==="Weekly"?7:30;
@@ -552,7 +554,7 @@ app.post("/api/payments", requireAdmin, requireDatabase, async (req,res) => {
     const found=await client.query("SELECT * FROM members WHERE member_id=$1 FOR UPDATE",[memberId]);
     if(!found.rowCount){ await client.query("ROLLBACK"); return res.status(404).json({error:"Member not found."}); }
     const member=found.rows[0];
-    const saved=await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference) VALUES($1,$2,$3,$4,$5) RETURNING id,member_id AS \"memberId\",amount,payment_type AS \"paymentType\",method,reference,paid_at AS \"paidAt\"",[memberId,amount,paymentType,method,reference]);
+    const saved=await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference,plan_at_payment) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,member_id AS \"memberId\",amount,payment_type AS \"paymentType\",method,reference,paid_at AS \"paidAt\"",[memberId,amount,paymentType,method,reference,member.plan]);
     if(paymentType==="registration") await client.query("UPDATE members SET registration_fee=registration_fee+$2,updated_at=NOW() WHERE member_id=$1",[memberId,amount]);
     if(paymentType==="membership") {
       const days=member.plan==="Daily"?1:member.plan==="Weekly"?7:30;
@@ -648,6 +650,8 @@ app.post("/api/attendance/check-out", requireAdmin, requireDatabase, async (req,
   } catch(error) { console.error("Check-out failed:",error.message); res.status(500).json({error:"Could not record check-out."}); }
 });
 
+registerFinanceShopRoutes(app, pool, requireAdmin, requireDatabase);
+
 const chatRequests = new Map();
 function chatRateLimit(req, res, next) {
   const now = Date.now();
@@ -691,6 +695,8 @@ app.post("/api/chat", chatRateLimit, async (req, res) => {
 });
 
 app.get("/attendance-qr.html", (req,res) => isAuthenticated(req) ? res.sendFile(path.join(PUBLIC_DIR,"attendance-qr.html")) : res.redirect("/login.html"));
+app.get("/finance.html", (req,res) => isAuthenticated(req) ? res.sendFile(path.join(PUBLIC_DIR,"finance.html")) : res.redirect("/login.html"));
+app.get("/shop-admin.html", (req,res) => isAuthenticated(req) ? res.sendFile(path.join(PUBLIC_DIR,"shop-admin.html")) : res.redirect("/login.html"));
 app.use(express.static(PUBLIC_DIR, { index: false }));
 app.get("/health", (req, res) => res.status(databaseReady ? 200 : 503).json({
   status: databaseReady ? "ok" : "starting",
