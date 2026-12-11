@@ -54,13 +54,17 @@ async function initializeFinanceShop(pool) {
   await pool.query("CREATE INDEX IF NOT EXISTS gym_expenses_date_idx ON gym_expenses(expense_date)");
   await pool.query("CREATE INDEX IF NOT EXISTS shop_sales_date_idx ON shop_sales(sold_at)");
   await pool.query("CREATE INDEX IF NOT EXISTS shop_stock_product_idx ON shop_stock_movements(product_id,moved_at)");
+
+  await pool.query("ALTER TABLE gym_expenses ADD COLUMN IF NOT EXISTS stock_movement_id BIGINT UNIQUE REFERENCES shop_stock_movements(id)");
+  await pool.query("INSERT INTO gym_expenses(category,description,amount,payment_method,reference,expense_date,stock_movement_id) SELECT 'Stock purchases','Stock purchase: '||p.name||' ('||m.quantity||' units)',m.total_cost,m.payment_method,m.reference,(m.moved_at AT TIME ZONE 'Africa/Nairobi')::date,m.id FROM shop_stock_movements m JOIN shop_products p ON p.id=m.product_id WHERE m.movement_type='purchase' AND NOT EXISTS (SELECT 1 FROM gym_expenses e WHERE e.stock_movement_id=m.id)");
+
 }
 
 function registerFinanceShopRoutes(app,pool,requireAdmin,requireDatabase) {
   app.get("/api/finance/report",requireAdmin,requireDatabase,async(req,res)=>{
     let range; try{range=monthBounds(req.query.month);}catch(e){return res.status(400).json({error:e.message});}
     try{
-      const [income,attendance,expenses,expenseEntries,shop,stock]=await Promise.all([
+      const [income,attendance,expenses,expenseEntries,registrationEntries,shop,stock]=await Promise.all([
         pool.query("SELECT payment_type AS \"paymentType\",COALESCE(plan_at_payment,'Unknown') AS plan,COUNT(*)::int AS transactions,COALESCE(SUM(amount),0)::numeric(12,2) AS total FROM payments WHERE (paid_at AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date < $2::date GROUP BY payment_type,plan_at_payment ORDER BY payment_type,plan_at_payment",[range.start,range.end]),
         pool.query(`
           SELECT d.day::date::text AS date,COALESCE(a.people,0)::int AS attendance,
@@ -75,6 +79,7 @@ function registerFinanceShopRoutes(app,pool,requireAdmin,requireDatabase) {
         `,[range.start,range.end]),
         pool.query("SELECT category,COUNT(*)::int AS entries,SUM(amount)::numeric(12,2) AS total FROM gym_expenses WHERE expense_date >= $1::date AND expense_date < $2::date GROUP BY category ORDER BY category",[range.start,range.end]),
         pool.query("SELECT id,category,description,amount,payment_method AS \"paymentMethod\",reference,expense_date AS \"expenseDate\" FROM gym_expenses WHERE expense_date >= $1::date AND expense_date < $2::date ORDER BY expense_date DESC,id DESC",[range.start,range.end]),
+        pool.query("SELECT p.id,p.member_id AS \"memberId\",m.name AS \"memberName\",p.amount,p.method,p.reference,(p.paid_at AT TIME ZONE 'Africa/Nairobi')::date::text AS date FROM payments p JOIN members m ON m.member_id=p.member_id WHERE p.payment_type='registration' AND (p.paid_at AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (p.paid_at AT TIME ZONE 'Africa/Nairobi')::date < $2::date ORDER BY p.paid_at DESC,p.id DESC",[range.start,range.end]),
         pool.query("SELECT COUNT(*)::int AS sales,COALESCE(SUM(total_amount),0)::numeric(12,2) AS revenue,COALESCE(SUM(total_cost),0)::numeric(12,2) AS cost FROM shop_sales WHERE (sold_at AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (sold_at AT TIME ZONE 'Africa/Nairobi')::date < $2::date",[range.start,range.end]),
         pool.query("SELECT COALESCE(SUM(total_cost),0)::numeric(12,2) AS total FROM shop_stock_movements WHERE movement_type='purchase' AND (moved_at AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (moved_at AT TIME ZONE 'Africa/Nairobi')::date < $2::date",[range.start,range.end])
       ]);
@@ -88,9 +93,9 @@ function registerFinanceShopRoutes(app,pool,requireAdmin,requireDatabase) {
       const expenseTotal=sum(expenses.rows),stockPurchases=Number(stock.rows[0].total||0);
       const memberRevenue=daily+weekly+monthly+registration+other,revenue=memberRevenue+shopRevenue;
       res.json({month:range.month,income:{daily,weekly,monthly,registration,other,shop:shopRevenue,total:revenue},
-        attendance:attendance.rows,expenses:expenses.rows,expenseEntries:expenseEntries.rows,expenseTotal,
+        attendance:attendance.rows,expenses:expenses.rows,expenseEntries:expenseEntries.rows,registrationEntries:registrationEntries.rows,expenseTotal,
         shop:{sales:Number(shop.rows[0].sales),revenue:shopRevenue,cost:shopCost,profit:shopRevenue-shopCost},
-        stockPurchases,profit:revenue-shopCost-expenseTotal,cashflow:revenue-expenseTotal-stockPurchases});
+        stockPurchases,profit:revenue-expenseTotal,cashflow:revenue-expenseTotal});
     }catch(e){console.error("Finance report failed:",e.message);res.status(500).json({error:"Could not generate the financial report."});}
   });
 
@@ -133,8 +138,11 @@ function registerFinanceShopRoutes(app,pool,requireAdmin,requireDatabase) {
     const c=await pool.connect();try{await c.query("BEGIN");const p=await c.query("SELECT id FROM shop_products WHERE id=$1 FOR UPDATE",[id]);
       if(!p.rowCount){await c.query("ROLLBACK");return res.status(404).json({error:"Product not found."});}
       await c.query("UPDATE shop_products SET stock_qty=stock_qty+$2,cost_price=$3,updated_at=NOW() WHERE id=$1",[id,quantity,unitCost]);
-      await c.query("INSERT INTO shop_stock_movements(product_id,movement_type,quantity,unit_cost,total_cost,reference,payment_method) VALUES($1,'purchase',$2,$3,$4,$5,$6)",
+      const movement=await c.query("INSERT INTO shop_stock_movements(product_id,movement_type,quantity,unit_cost,total_cost,reference,payment_method) VALUES($1,'purchase',$2,$3,$4,$5,$6) RETURNING id",
         [id,quantity,unitCost,quantity*unitCost,safeText(req.body.reference,100),safeText(req.body.paymentMethod||"Cash",40)]);
+      const productName=(await c.query("SELECT name FROM shop_products WHERE id=$1",[id])).rows[0].name;
+      await c.query("INSERT INTO gym_expenses(category,description,amount,payment_method,reference,expense_date,stock_movement_id) VALUES('Stock purchases',$1,$2,$3,$4,(NOW() AT TIME ZONE 'Africa/Nairobi')::date,$5)",
+        ["Stock purchase: "+productName+" ("+quantity+" units)",quantity*unitCost,safeText(req.body.paymentMethod||"Cash",40),safeText(req.body.reference,100),movement.rows[0].id]);
       await c.query("COMMIT");res.status(201).json({message:"Stock purchase recorded and stock updated."});
     }catch(e){await c.query("ROLLBACK").catch(()=>{});console.error("Stock purchase failed:",e.message);res.status(500).json({error:"Could not record stock purchase."});}finally{c.release();}
   });
