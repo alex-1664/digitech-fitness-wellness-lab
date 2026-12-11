@@ -1,0 +1,115 @@
+(() => {
+  const $ = id => document.getElementById(id);
+  let members = [], payments = [], attendance = [];
+  const money = n => "KSh " + Number(n || 0).toLocaleString("en-KE");
+  const dateOnly = value => value ? new Date(value).toLocaleDateString("en-KE") : "—";
+  const safe = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const toast = message => { const el=$("toast"); el.textContent=message; el.style.display="block"; setTimeout(()=>el.style.display="none",4500); };
+  const api = async (url, options={}) => {
+    const response=await fetch(url,{credentials:"same-origin",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});
+    const data=await response.json().catch(()=>({}));
+    if(response.status===401){location.replace("/login.html");throw new Error("Please log in again.");}
+    if(!response.ok) throw new Error(data.error||"Request failed.");
+    return data;
+  };
+  const today = new Date();
+  $("todayLabel").textContent = today.toLocaleDateString("en-KE",{weekday:"long",year:"numeric",month:"long",day:"numeric"});
+  function showPage(page){
+    document.querySelectorAll(".section").forEach(el=>el.classList.toggle("active",el.id==="page-"+page));
+    document.querySelectorAll("nav button").forEach(el=>el.classList.toggle("active",el.dataset.page===page));
+    const titles={overview:"Dashboard overview",members:"Member directory",register:"Register a member",payments:"Payments & receipts",attendance:"Attendance register",reports:"Reports"};
+    $("pageTitle").textContent=titles[page]||"Dashboard";
+    if(page==="register") $("mName").focus();
+  }
+  document.querySelectorAll("[data-page]").forEach(btn=>btn.addEventListener("click",()=>showPage(btn.dataset.page)));
+  document.querySelectorAll("[data-go]").forEach(btn=>btn.addEventListener("click",()=>showPage(btn.dataset.go)));
+  $("logoutBtn").addEventListener("click",async()=>{try{await api("/api/auth/logout",{method:"POST"});}catch(_){}location.replace("/login.html");});
+
+  function isExpired(m){return Boolean(m.expiresOn && new Date(m.expiresOn+"T00:00:00") < new Date(new Date().toISOString().slice(0,10)+"T00:00:00"));}
+  function status(m){return isExpired(m)?"Expired":m.expiresOn?"Active":"Expiry not set";}
+  function badge(m){return isExpired(m)?'<span class="badge expired">Expired</span>':m.expiresOn?'<span class="badge">Active</span>':'<span class="badge warn">Not set</span>';}
+  function renderOverview(){
+    $("totalMembers").textContent=members.length;
+    $("activeMembers").textContent=members.filter(m=>!isExpired(m)).length;
+    $("regTotal").textContent=money(members.reduce((n,m)=>n+Number(m.regFee||0),0));
+    $("membershipTotal").textContent=money(members.reduce((n,m)=>n+Number(m.membershipFee||0),0));
+    const expired=members.filter(isExpired).length, noExpiry=members.filter(m=>!m.expiresOn).length, active=members.length-expired-noExpiry;
+    $("statusSummary").innerHTML='<div class="actions"><span class="badge">Active: '+active+'</span><span class="badge warn">Expiry not set: '+noExpiry+'</span><span class="badge expired">Expired: '+expired+'</span></div><p class="sub">Legacy records without an expiry date are shown separately in the member list.</p>';
+    $("recentBody").innerHTML=members.slice(0,6).map(m=>'<tr><td>'+safe(m.name)+'</td><td>'+safe(m.id)+'</td><td>'+safe(m.phone)+'</td><td>'+safe(m.plan)+'</td><td>'+dateOnly(m.regDate)+'</td></tr>').join("")||'<tr><td colspan="5" class="empty">No members registered yet.</td></tr>';
+    $("rMembers").textContent=members.length;
+    $("rReg").textContent=money(members.reduce((n,m)=>n+Number(m.regFee||0),0));
+    $("rMembership").textContent=money(members.reduce((n,m)=>n+Number(m.membershipFee||0),0));
+    $("rPayments").textContent=money(payments.reduce((n,p)=>n+Number(p.amount||0),0));
+  }
+  function renderMembers(){
+    const q=$("memberSearch").value.trim().toLowerCase(), filter=$("statusFilter").value;
+    const rows=members.filter(m=>{
+      const match=[m.name,m.id,m.phone].some(v=>String(v||"").toLowerCase().includes(q));
+      return match && (!filter || (filter==="expired"?isExpired(m):!isExpired(m)));
+    });
+    $("membersBody").innerHTML=rows.map(m=>'<tr><td>'+safe(m.name)+'</td><td>'+safe(m.id)+'</td><td>'+safe(m.phone)+'</td><td>'+safe(m.plan)+'</td><td>'+safe(m.weight)+' kg</td><td>'+dateOnly(m.expiresOn)+'</td><td>'+badge(m)+'</td><td><div class="actions"><button class="secondary edit-member" data-id="'+safe(m.id)+'">Edit</button><button class="danger delete-member" data-id="'+safe(m.id)+'">Delete</button></div></td></tr>').join("")||'<tr><td colspan="8" class="empty">No matching members.</td></tr>';
+    $("membersBody").querySelectorAll(".edit-member").forEach(b=>b.addEventListener("click",()=>openEdit(b.dataset.id)));
+    $("membersBody").querySelectorAll(".delete-member").forEach(b=>b.addEventListener("click",()=>deleteMember(b.dataset.id)));
+  }
+  function populateMemberSelects(){
+    const opts='<option value="">Select member</option>'+members.map(m=>'<option value="'+safe(m.id)+'">'+safe(m.name)+' — '+safe(m.id)+'</option>').join("");
+    $("pMember").innerHTML=opts;$("aMember").innerHTML=opts;
+  }
+  function renderPayments(){
+    $("paymentTotal").textContent=money(payments.reduce((n,p)=>n+Number(p.amount||0),0));
+    $("paymentCount").textContent=payments.length+" transactions";
+    $("paymentsBody").innerHTML=payments.map(p=>'<tr><td>'+dateOnly(p.paidAt)+'</td><td>'+safe(p.name)+'</td><td>'+safe(p.paymentType)+'</td><td>'+safe(p.method)+'</td><td>'+money(p.amount)+'</td><td>'+safe(p.reference||"—")+'</td></tr>').join("")||'<tr><td colspan="6" class="empty">No payments recorded yet.</td></tr>';
+  }
+  function renderAttendance(){
+    const todayKey=new Date().toLocaleDateString("en-CA");
+    $("todayAttendance").textContent=attendance.filter(a=>new Date(a.checkIn).toLocaleDateString("en-CA")===todayKey).length;
+    $("attendanceBody").innerHTML=attendance.map(a=>'<tr><td>'+dateOnly(a.checkIn)+'</td><td>'+safe(a.name)+'</td><td>'+safe(a.memberId)+'</td><td>'+new Date(a.checkIn).toLocaleTimeString("en-KE",{hour:"2-digit",minute:"2-digit"})+'</td><td>'+(a.checkOut?new Date(a.checkOut).toLocaleTimeString("en-KE",{hour:"2-digit",minute:"2-digit"}):'<span class="badge warn">Still in</span>')+'</td></tr>').join("")||'<tr><td colspan="5" class="empty">No attendance records yet.</td></tr>';
+  }
+  async function refresh(){
+    const results=await Promise.all([api("/api/members"),api("/api/payments"),api("/api/attendance")]);
+    members=results[0];payments=results[1];attendance=results[2];
+    renderOverview();renderMembers();populateMemberSelects();renderPayments();renderAttendance();
+  }
+  $("memberSearch").addEventListener("input",renderMembers);
+  $("statusFilter").addEventListener("change",renderMembers);
+  $("mPlan").addEventListener("change",()=>{$("mMembershipFee").value=({Daily:100,Weekly:600,Monthly:2000})[$("mPlan").value];});
+  $("memberForm").addEventListener("submit",async e=>{
+    e.preventDefault();const btn=$("saveMemberBtn");btn.disabled=true;btn.textContent="Saving…";
+    const member={name:$("mName").value.trim(),id:$("mId").value.trim(),phone:$("mPhone").value.trim(),weight:Number($("mWeight").value),emergencyName:$("mEmergencyName").value.trim(),emergencyPhone:$("mEmergencyPhone").value.trim(),plan:$("mPlan").value,regFee:Number($("mRegFee").value||0),membershipFee:Number($("mMembershipFee").value||0)};
+    try{const result=await api("/add-member",{method:"POST",body:JSON.stringify(member)});toast(result.message+" "+(result.smsMessage||""));$("memberForm").reset();$("mRegFee").value=400;$("mMembershipFee").value=100;await refresh();showPage("members");}
+    catch(err){toast(err.message);}finally{btn.disabled=false;btn.textContent="Save member";}
+  });
+  function openEdit(id){
+    const m=members.find(x=>x.id===id);if(!m)return;
+    $("eId").value=m.id;$("eName").value=m.name;$("ePhone").value=m.phone;$("eEmergencyName").value=m.emergencyName||"";$("eEmergencyPhone").value=m.emergencyPhone||"";$("eWeight").value=m.weight;$("ePlan").value=m.plan;$("eRegFee").value=m.regFee;$("eMembershipFee").value=m.membershipFee;$("editModal").classList.remove("hidden");
+  }
+  $("closeEdit").addEventListener("click",()=>$("editModal").classList.add("hidden"));
+  $("editForm").addEventListener("submit",async e=>{
+    e.preventDefault();const id=$("eId").value;
+    const data={name:$("eName").value.trim(),phone:$("ePhone").value.trim(),emergencyName:$("eEmergencyName").value.trim(),emergencyPhone:$("eEmergencyPhone").value.trim(),weight:Number($("eWeight").value),plan:$("ePlan").value,regFee:Number($("eRegFee").value||0),membershipFee:Number($("eMembershipFee").value||0)};
+    try{await api("/update-member/"+encodeURIComponent(id),{method:"PUT",body:JSON.stringify(data)});$("editModal").classList.add("hidden");await refresh();toast("Member updated.");}catch(err){toast(err.message);}
+  });
+  async function deleteMember(id){
+    const m=members.find(x=>x.id===id);if(!m||!confirm("Delete "+m.name+" and their linked payment and attendance records? This cannot be undone."))return;
+    try{await api("/delete-member/"+encodeURIComponent(id),{method:"DELETE"});await refresh();toast("Member deleted.");}catch(err){toast(err.message);}
+  }
+  $("paymentForm").addEventListener("submit",async e=>{
+    e.preventDefault();try{
+      const result=await api("/api/payments",{method:"POST",body:JSON.stringify({memberId:$("pMember").value,amount:Number($("pAmount").value),paymentType:$("pType").value,method:$("pMethod").value,reference:$("pReference").value.trim()})});
+      $("paymentForm").reset();await refresh();toast(result.message+" "+(result.smsMessage||""));
+    }catch(err){toast(err.message);}
+  });
+  async function attendanceAction(action){
+    try{const result=await api("/api/attendance/"+action,{method:"POST",body:JSON.stringify({memberId:$("aMember").value})});await refresh();toast(result.message);}
+    catch(err){toast(err.message);}
+  }
+  $("attendanceForm").addEventListener("submit",e=>{e.preventDefault();attendanceAction("check-in");});
+  $("checkoutBtn").addEventListener("click",()=>attendanceAction("check-out"));
+  function downloadCSV(name,rows){
+    const csv=rows.map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\n");
+    const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);
+  }
+  $("exportMembers").addEventListener("click",()=>downloadCSV("digitech-members.csv",[["Name","Member ID","Phone","Emergency Contact","Emergency Phone","Weight kg","Plan","Registration Fee","Membership Fee","Registration Date","Expiry"],...members.map(m=>[m.name,m.id,m.phone,m.emergencyName,m.emergencyPhone,m.weight,m.plan,m.regFee,m.membershipFee,m.regDate,m.expiresOn])]));
+  $("exportPayments").addEventListener("click",()=>downloadCSV("digitech-payments.csv",[["Date","Member","Member ID","Amount","Type","Method","Reference"],...payments.map(p=>[p.paidAt,p.name,p.memberId,p.amount,p.paymentType,p.method,p.reference])]));
+  refresh().catch(err=>{toast(err.message);$("statusSummary").textContent="Dashboard data could not load. Check database connection and refresh.";});
+})();
