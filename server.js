@@ -91,6 +91,8 @@ async function initializeDatabase() {
       check_out TIMESTAMPTZ
     )
   `);
+  await pool.query("CREATE TABLE IF NOT EXISTS site_settings (key TEXT PRIMARY KEY, value JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await pool.query("CREATE TABLE IF NOT EXISTS admin_credentials (username TEXT PRIMARY KEY, password_hash TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   databaseReady = true;
 }
 function requireDatabase(req, res, next) {
@@ -142,18 +144,53 @@ function loginRateLimit(req, res, next) {
   next();
 }
 
-app.post("/api/auth/login", loginRateLimit, (req, res) => {
+app.post("/api/auth/login", loginRateLimit, async (req, res) => {
   const { username, password } = req.body || {};
-  if (!process.env.ADMIN_PASSWORD || !process.env.SESSION_SECRET) {
-    return res.status(503).json({ error: "Admin login has not been configured by the site administrator." });
-  }
+  if (!process.env.SESSION_SECRET) return res.status(503).json({ error: "Admin login has not been configured by the site administrator." });
   const expectedUser = process.env.ADMIN_USERNAME || "admin";
-  if (!safeEqual(username, expectedUser) || !safeEqual(password, process.env.ADMIN_PASSWORD)) {
-    return res.status(401).json({ error: "Invalid username or password." });
-  }
-  const token = sign({ user: expectedUser, exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS });
-  res.setHeader("Set-Cookie", COOKIE_NAME + "=" + encodeURIComponent(token) + "; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=" + SESSION_TTL_SECONDS);
-  res.json({ ok: true, redirect: "/dashboard.html" });
+  if (!safeEqual(username, expectedUser) || !password) return res.status(401).json({ error: "Invalid username or password." });
+  try {
+    let valid = false;
+    if (pool && databaseReady) {
+      const saved = await pool.query("SELECT password_hash FROM admin_credentials WHERE username=$1", [expectedUser]);
+      if (saved.rowCount) { const [salt, hash] = saved.rows[0].password_hash.split(":"); valid = safeEqual(crypto.scryptSync(String(password), salt, 64).toString("hex"), hash); }
+      else valid = Boolean(process.env.ADMIN_PASSWORD) && safeEqual(password, process.env.ADMIN_PASSWORD);
+    } else valid = Boolean(process.env.ADMIN_PASSWORD) && safeEqual(password, process.env.ADMIN_PASSWORD);
+    if (!valid) return res.status(401).json({ error: "Invalid username or password." });
+    const token = sign({ user: expectedUser, exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS });
+    res.setHeader("Set-Cookie", COOKIE_NAME + "=" + encodeURIComponent(token) + "; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=" + SESSION_TTL_SECONDS);
+    res.json({ ok: true, redirect: "/dashboard.html" });
+  } catch (error) { console.error("Admin login failed:", error.message); res.status(503).json({ error: "Admin sign-in is temporarily unavailable." }); }
+});
+app.post("/api/auth/forgot-password", loginRateLimit, requireDatabase, async (req, res) => {
+  const recoveryCode = String(req.body.recoveryCode || ""), newPassword = String(req.body.newPassword || "");
+  const expectedUser = process.env.ADMIN_USERNAME || "admin";
+  if (!process.env.ADMIN_RECOVERY_CODE) return res.status(503).json({ error: "Password recovery has not been configured. Ask the site administrator to set ADMIN_RECOVERY_CODE in Render." });
+  if (!safeEqual(recoveryCode, process.env.ADMIN_RECOVERY_CODE)) return res.status(401).json({ error: "Recovery code is incorrect." });
+  if (newPassword.length < 12) return res.status(400).json({ error: "Choose a password with at least 12 characters." });
+  try {
+    const salt = crypto.randomBytes(16).toString("hex"), hash = crypto.scryptSync(newPassword, salt, 64).toString("hex");
+    await pool.query("INSERT INTO admin_credentials(username,password_hash,updated_at) VALUES($1,$2,NOW()) ON CONFLICT(username) DO UPDATE SET password_hash=EXCLUDED.password_hash,updated_at=NOW()", [expectedUser, salt + ":" + hash]);
+    res.json({ ok: true, message: "Password updated. You can now sign in with your new password." });
+  } catch (error) { console.error("Password reset failed:", error.message); res.status(500).json({ error: "Could not reset the password. Please try again." }); }
+});
+app.get("/api/site-settings", async (req, res) => {
+  if (!pool || !databaseReady) return res.json({});
+  try { const result = await pool.query("SELECT value FROM site_settings WHERE key='public'"); res.json(result.rowCount ? result.rows[0].value : {}); }
+  catch (error) { console.error("Site settings read failed:", error.message); res.json({}); }
+});
+app.put("/api/site-settings", requireAdmin, requireDatabase, async (req, res) => {
+  const settings = req.body || {};
+  const logo = typeof settings.logo === "string" && /^data:image\/(png|jpeg|webp);base64,/.test(settings.logo) && settings.logo.length <= 2800000 ? settings.logo : "";
+  const wallpaper = typeof settings.wallpaper === "string" && /^https:\/\//i.test(settings.wallpaper) ? settings.wallpaper.slice(0,2000) : "";
+  const gallery = Array.isArray(settings.gallery) ? settings.gallery.filter(x => typeof x === "string" && /^https:\/\//i.test(x)).slice(0,8).map(x=>x.slice(0,2000)) : [];
+  try {
+    const previous = await pool.query("SELECT value FROM site_settings WHERE key='public'");
+    const old = previous.rowCount ? previous.rows[0].value : {};
+    const value = { logo: logo || old.logo || "", wallpaper: wallpaper || old.wallpaper || "", gallery: gallery.length ? gallery : (old.gallery || []) };
+    await pool.query("INSERT INTO site_settings(key,value,updated_at) VALUES('public',$1::jsonb,NOW()) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_at=NOW()", [JSON.stringify(value)]);
+    res.json({ ok: true, message: "Website branding saved." });
+  } catch (error) { console.error("Site settings save failed:", error.message); res.status(500).json({ error: "Could not save website branding." }); }
 });
 app.get("/api/auth/me", (req, res) => {
   if (!isAuthenticated(req)) return res.status(401).json({ authenticated: false });
@@ -167,6 +204,7 @@ app.post("/api/auth/logout", (req, res) => {
 app.get("/", (req, res) => res.sendFile(path.join(PUBLIC_DIR, "index.html")));
 app.get("/index.html", (req, res) => res.sendFile(path.join(PUBLIC_DIR, "index.html")));
 app.get("/dashboard.html", (req, res, next) => isAuthenticated(req) ? res.sendFile(path.join(PUBLIC_DIR, "dashboard.html")) : res.redirect("/login.html"));
+app.get("/branding.html", (req, res) => isAuthenticated(req) ? res.sendFile(path.join(PUBLIC_DIR, "branding.html")) : res.redirect("/login.html"));
 
 function toMember(row) {
   return {
