@@ -102,8 +102,7 @@ function registerFinanceShopRoutes(app,pool,requireAdmin,requireDatabase) {
     catch(e){console.error("Expense save failed:",e.message);res.status(500).json({error:"Could not save expense."});}
   });
 
-  app.get("/api/shop/products",async(req,res)=>{
-    if(!pool||!req.app.locals.databaseReady)return res.status(503).json({error:"Shop is temporarily unavailable."});
+  app.get("/api/shop/products",requireDatabase,async(req,res)=>{
     try{const r=await pool.query("SELECT id,name,description,image_url AS \"imageUrl\",price,stock_qty AS \"stockQty\",sizes FROM shop_products WHERE active=TRUE ORDER BY created_at DESC");res.json(r.rows);}
     catch(e){console.error("Public shop products failed:",e.message);res.status(500).json({error:"Could not load shop products."});}
   });
