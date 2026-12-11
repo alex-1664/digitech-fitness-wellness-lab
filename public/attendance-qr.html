@@ -1,13 +1,48 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DigiTech Permanent Attendance QR</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
-:root{--orange:#f47721;--ink:#202735}*{box-sizing:border-box}body{margin:0;padding:24px;background:#f3f5f8;color:var(--ink);font-family:Arial,sans-serif}.toolbar{max-width:760px;margin:0 auto 18px;display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}.btn{display:inline-block;padding:11px 16px;border:0;border-radius:8px;background:var(--orange);color:white;text-decoration:none;font-weight:800;cursor:pointer}.poster{width:min(700px,100%);min-height:850px;margin:0 auto;background:white;border:8px solid var(--orange);border-radius:18px;padding:42px 32px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center}.brand{font-size:24px;font-weight:900;letter-spacing:1px}.branch{color:#697386;margin-top:8px;font-size:14px}.tag{margin:32px 0 8px;font-size:33px;font-weight:900}.sub{font-size:18px;line-height:1.5;color:#596273;max-width:520px}.qrbox{padding:18px;border:2px solid #e6e9ef;border-radius:18px;margin:28px auto 18px;display:inline-block}.qrbox img,.qrbox canvas{display:block!important;width:280px!important;height:280px!important}.steps{font-size:16px;line-height:1.8;text-align:left;max-width:480px;margin:8px auto}.motto{margin-top:28px;color:var(--orange);font-size:18px;font-weight:900}.url{font-size:11px;color:#7c8593;overflow-wrap:anywhere;margin-top:10px}@media(max-width:500px){.poster{min-height:720px;padding:28px 16px}.tag{font-size:27px}.qrbox img,.qrbox canvas{width:230px!important;height:230px!important}}@media print{body{padding:0;background:white}.toolbar{display:none}.poster{width:100%;height:100vh;min-height:0;border-radius:0;box-shadow:none;break-inside:avoid}}
+:root{--orange:#f47721;--ink:#202735}*{box-sizing:border-box}body{margin:0;padding:22px;background:#f3f5f8;color:var(--ink);font-family:Arial,sans-serif}.toolbar{max-width:820px;margin:0 auto 18px;display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}.actions{display:flex;gap:8px;flex-wrap:wrap}.btn{display:inline-block;padding:11px 16px;border:0;border-radius:8px;background:var(--orange);color:white;text-decoration:none;font-weight:800;cursor:pointer}.btn.dark{background:#202735}.poster{width:210mm;height:297mm;margin:0 auto;background:white;border:3mm solid var(--orange);padding:17mm 15mm;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:space-between}.brandrow{display:flex;align-items:center;justify-content:center;gap:12px}.logo{width:28mm;height:28mm;flex:none}.brand{text-align:left;font-size:22pt;font-weight:900;line-height:1.12}.brand small{display:block;font-size:10pt;letter-spacing:2px;margin-top:5px}.branch{color:#697386;margin-top:5px;font-size:11pt;font-weight:700;letter-spacing:2px}.tag{margin:7mm 0 2mm;font-size:31pt;font-weight:900}.sub{font-size:14pt;line-height:1.45;color:#596273;max-width:155mm;margin:0 auto}.qrbox{padding:7mm;border:1.2mm solid #e6e9ef;border-radius:5mm;margin:5mm auto;display:inline-block}.qrbox img,.qrbox canvas{display:block!important;width:76mm!important;height:76mm!important}.steps{font-size:13pt;line-height:1.9;text-align:left;max-width:145mm;margin:0 auto}.motto{color:var(--orange);font-size:16pt;font-weight:900;margin-top:5mm}.url{font-size:8pt;color:#7c8593;overflow-wrap:anywhere;margin-top:2mm}@media(max-width:800px){body{padding:10px}.poster{width:100%;height:auto;min-height:850px;padding:28px 16px;gap:15px;border-width:6px}.brand{font-size:18px}.logo{width:60px;height:60px}.tag{font-size:27px}.qrbox img,.qrbox canvas{width:230px!important;height:230px!important}.sub{font-size:16px}.steps{font-size:15px}.motto{font-size:16px}}@page{size:A4 portrait;margin:0}@media print{body{padding:0;background:white}.toolbar{display:none}.poster{width:210mm;height:297mm;margin:0;border-radius:0;box-shadow:none;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style></head><body>
-<header class="toolbar"><strong>DigiTech · Permanent QR poster</strong><div><a class="btn" href="/dashboard.html">Dashboard</a> <button class="btn" onclick="window.print()">Print poster</button></div></header>
-<main class="poster"><div class="brand">DIGITECH FITNESS & WELLNESS LAB</div><div class="branch">ISHIARA BRANCH</div><div class="tag">SCAN TO CHECK IN</div><p class="sub">Use your WhatsApp camera, phone camera, or any QR code scanner. Scan this code to open the DigiTech attendance page.</p><div class="qrbox"><div id="permanentQr"></div></div><div class="steps"><b>1.</b> Scan this QR code.<br><b>2.</b> Enter your member ID and registered phone number.<br><b>3.</b> Tap “Submit my attendance”.<br><b>4.</b> Wait for your attendance confirmation.</div><div class="motto">Where Sweat Writes Success — Grind. Grow. Glow.</div><div class="url" id="attendanceUrl"></div></main>
+<header class="toolbar"><strong>DigiTech · Permanent attendance QR</strong><div class="actions"><a class="btn dark" href="/dashboard.html">Dashboard</a><button class="btn" id="pdfBtn" type="button">Download A4 PDF</button><button class="btn" type="button" onclick="window.print()">Print A4 poster</button></div></header>
+<main class="poster" id="poster">
+<div><div class="brandrow">
+<svg id="gymLogo" class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="DigiTech barbell logo"><defs><linearGradient id="g" x1="0" x2="1"><stop stop-color="#f47721"/><stop offset="1" stop-color="#ffb33c"/></linearGradient></defs><path d="M8 35 Q50 -3 92 35" fill="none" stroke="url(#g)" stroke-width="5" stroke-linecap="round"/><g fill="#17202d"><circle cx="50" cy="22" r="8"/><path d="M45 31h10l8 18-8 5-5-10-5 10-8-5z"/><path d="M19 23h62v5H19zM13 16h8v19h-8zM79 16h8v19h-8zM5 19h6v13H5zM89 19h6v13h-6z"/></g><path d="M12 65 Q50 88 88 65" fill="none" stroke="#f47721" stroke-width="5" stroke-linecap="round"/><text x="50" y="61" text-anchor="middle" font-size="17" font-weight="900" fill="#f47721">D</text></svg>
+<div class="brand">DIGITECH FITNESS<br>&amp; WELLNESS LAB<small>ISHIARA BRANCH</small></div></div>
+<div class="tag">SCAN TO CHECK IN</div><p class="sub">Use your WhatsApp camera, phone camera, or any QR code scanner. Scan this code to open the DigiTech attendance page.</p></div>
+<div class="qrbox"><div id="permanentQr"></div></div>
+<div class="steps"><b>1.</b> Scan this QR code.<br><b>2.</b> Enter your member ID and registered phone number.<br><b>3.</b> Tap “Submit my attendance”.<br><b>4.</b> Wait for your attendance confirmation.</div>
+<div><div class="motto">“Where Sweat Writes Success”<br>GRIND. GROW. GLOW.</div><div class="url" id="attendanceUrl"></div></div>
+</main>
 <script>
 const url=location.origin+"/member-check-in.html";document.getElementById("attendanceUrl").textContent=url;
-if(window.QRCode){new QRCode(document.getElementById("permanentQr"),{text:url,width:280,height:280,colorDark:"#202735",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.H});}
+if(window.QRCode){new QRCode(document.getElementById("permanentQr"),{text:url,width:420,height:420,colorDark:"#202735",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.H});}
 else{document.getElementById("permanentQr").textContent="QR generator could not load. Check your internet connection and refresh.";}
+document.getElementById("pdfBtn").addEventListener("click",async()=>{
+ const button=document.getElementById("pdfBtn");button.disabled=true;button.textContent="Preparing PDF…";
+ try{
+  if(!window.jspdf||!window.jspdf.jsPDF)throw new Error("PDF library did not load. Please refresh and try again.");
+  const qr=document.querySelector("#permanentQr canvas")||document.querySelector("#permanentQr img");
+  if(!qr)throw new Error("QR code is not ready. Refresh the page and try again.");
+  let qrData=qr.tagName.toLowerCase()==="canvas"?qr.toDataURL("image/png"):qr.src;
+  const doc=new window.jspdf.jsPDF({orientation:"portrait",unit:"mm",format:"a4"});
+  doc.setFillColor(255,255,255);doc.rect(0,0,210,297,"F");doc.setDrawColor(244,119,33);doc.setLineWidth(3);doc.rect(5,5,200,287);
+  const svg=new XMLSerializer().serializeToString(document.getElementById("gymLogo"));
+  const logoUrl="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);
+  const logoImg=new Image();logoImg.src=logoUrl;await new Promise((resolve,reject)=>{logoImg.onload=resolve;logoImg.onerror=reject;});
+  const canvas=document.createElement("canvas");canvas.width=300;canvas.height=300;canvas.getContext("2d").drawImage(logoImg,0,0,300,300);
+  doc.addImage(canvas.toDataURL("image/png"),"PNG",40,17,27,27);
+  doc.setTextColor(32,39,53);doc.setFont("helvetica","bold");doc.setFontSize(19);doc.text("DIGITECH FITNESS",108,28,{align:"center"});doc.text("& WELLNESS LAB",108,37,{align:"center"});
+  doc.setFontSize(10);doc.setTextColor(105,115,134);doc.text("ISHIARA BRANCH",108,44,{align:"center"});
+  doc.setTextColor(32,39,53);doc.setFontSize(28);doc.text("SCAN TO CHECK IN",105,72,{align:"center"});
+  doc.setFont("helvetica","normal");doc.setFontSize(12);doc.setTextColor(89,98,114);doc.text(doc.splitTextToSize("Use your WhatsApp camera, phone camera, or any QR code scanner. Scan this code to open the DigiTech attendance page.",160),105,84,{align:"center"});
+  doc.addImage(qrData,"PNG",67,105,76,76);
+  doc.setTextColor(32,39,53);doc.setFontSize(13);doc.text(["1. Scan this QR code.","2. Enter your member ID and registered phone number.","3. Tap Submit my attendance.","4. Wait for your attendance confirmation."],35,202,{lineHeightFactor:1.8});
+  doc.setTextColor(244,119,33);doc.setFont("helvetica","bold");doc.setFontSize(16);doc.text('"Where Sweat Writes Success"',105,253,{align:"center"});doc.setFontSize(15);doc.text("GRIND. GROW. GLOW.",105,263,{align:"center"});
+  doc.setTextColor(124,133,147);doc.setFont("helvetica","normal");doc.setFontSize(8);doc.text(url,105,278,{align:"center"});
+  doc.save("DigiTech-Permanent-Attendance-QR-A4.pdf");
+ }catch(error){alert(error.message||"Could not create PDF. Please use Print and choose Save as PDF.");}
+ finally{button.disabled=false;button.textContent="Download A4 PDF";}
+});
 </script></body></html>
