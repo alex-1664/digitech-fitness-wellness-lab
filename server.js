@@ -190,10 +190,10 @@ async function sendRegistrationSms(member) {
     return { sent: false, message: "SMS is not configured yet. Add MACRASMS_API_KEY and MACRASMS_SENDER_ID in Render." };
   }
 
-  let phone = String(member.phone || "").replace(/[\\s()-]/g, "");
-  if (/^0[17]\\d{8}$/.test(phone)) phone = "254" + phone.slice(1);
-  else if (/^\\+254[17]\\d{8}$/.test(phone)) phone = phone.slice(1);
-  else if (!/^254[17]\\d{8}$/.test(phone)) {
+  let phone = String(member.phone || "").replace(/[\s()-]/g, "");
+  if (/^0[17]\d{8}$/.test(phone)) phone = "254" + phone.slice(1);
+  else if (/^\+254[17]\d{8}$/.test(phone)) phone = phone.slice(1);
+  else if (!/^254[17]\d{8}$/.test(phone)) {
     return { sent: false, message: "Member saved, but the phone number is not a valid Kenyan mobile number for SMS." };
   }
 
@@ -317,10 +317,10 @@ async function sendPaymentSms(member, amount, paymentType) {
   const apiUrl = process.env.MACRASMS_API_URL || "https://sms.macrasms.com/api/v1/";
   const senderId = process.env.MACRASMS_SENDER_ID;
   if (!apiKey || !senderId) return { sent: false, message: "SMS is not configured." };
-  let phone = String(member.phone || "").replace(/[\\s()-]/g, "");
-  if (/^0[17]\\d{8}$/.test(phone)) phone = "254" + phone.slice(1);
-  else if (/^\\+254[17]\\d{8}$/.test(phone)) phone = phone.slice(1);
-  else if (!/^254[17]\\d{8}$/.test(phone)) return { sent: false, message: "Invalid Kenyan mobile number." };
+  let phone = String(member.phone || "").replace(/[\s()-]/g, "");
+  if (/^0[17]\d{8}$/.test(phone)) phone = "254" + phone.slice(1);
+  else if (/^\+254[17]\d{8}$/.test(phone)) phone = phone.slice(1);
+  else if (!/^254[17]\d{8}$/.test(phone)) return { sent: false, message: "Invalid Kenyan mobile number." };
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : hour < 21 ? "Good evening" : "Good night";
   const label = paymentType === "registration" ? "registration" : paymentType === "membership" ? "gym membership" : "payment";
@@ -397,7 +397,7 @@ app.post("/api/attendance/check-in", requireAdmin, requireDatabase, async (req,r
 app.post("/api/attendance/check-out", requireAdmin, requireDatabase, async (req,res) => {
   const memberId=String(req.body.memberId||"").trim();
   try {
-    const result=await pool.query("UPDATE attendance SET check_out=NOW() WHERE id=(SELECT id FROM attendance WHERE member_id=$1 AND check_out IS NULL AND check_in::date=CURRENT_DATE ORDER BY check_in DESC LIMIT 1) RETURNING id,member_id AS \"memberId\",check_in AS \"checkIn\",check_out AS \"checkOut\",[memberId]);
+    const result=await pool.query("UPDATE attendance SET check_out=NOW() WHERE id=(SELECT id FROM attendance WHERE member_id=$1 AND check_out IS NULL AND check_in::date=CURRENT_DATE ORDER BY check_in DESC LIMIT 1) RETURNING id,member_id AS \"memberId\",check_in AS \"checkIn\",check_out AS \"checkOut\"",[memberId]);
     if(!result.rowCount) return res.status(404).json({error:"No open check-in found for this member today."});
     res.json({message:"Check-out recorded.",attendance:result.rows[0]});
   } catch(error) { console.error("Check-out failed:",error.message); res.status(500).json({error:"Could not record check-out."}); }
