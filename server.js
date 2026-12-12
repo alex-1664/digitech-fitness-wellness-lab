@@ -576,7 +576,7 @@ app.get("/api/mpesa/status/:reference", requireAdmin, requireDatabase, async (re
 
 app.get("/api/payments", requireAdmin, requireDatabase, async (req,res) => {
   try {
-    const result = await pool.query(`SELECT p.id,p.member_id AS "memberId",m.name,p.amount,p.payment_type AS "paymentType",p.method,p.reference,p.paid_at AS "paidAt",p.plan_at_payment AS "planAtPayment",p.subscription_month AS "subscriptionMonth" FROM payments p JOIN members m ON m.member_id=p.member_id ORDER BY p.paid_at DESC LIMIT 500`);
+    const result = await pool.query(`SELECT p.id,p.member_id AS "memberId",m.name,p.amount,p.payment_type AS "paymentType",p.method,p.reference,p.paid_at AS "paidAt",p.plan_at_payment AS "planAtPayment",p.subscription_month AS "subscriptionMonth",p.period_start_date AS "periodStartDate",p.period_end_date AS "periodEndDate",m.phone FROM payments p JOIN members m ON m.member_id=p.member_id ORDER BY p.paid_at DESC LIMIT 500`);
     res.json(result.rows);
   } catch(error) { console.error("Payments list failed:",error.message); res.status(500).json({error:"Could not load payments."}); }
 });
@@ -588,6 +588,11 @@ app.post("/api/payments", requireAdmin, requireDatabase, async (req,res) => {
   const method=String(req.body.method||"Cash").slice(0,40);
   const reference=String(req.body.reference||"").slice(0,100);
   const subscriptionMonth=String(req.body.subscriptionMonth||"");
+  const paidAt=String(req.body.paidAt||"");
+  const periodStartDate=String(req.body.periodStartDate||"");
+  const periodEndDate=String(req.body.periodEndDate||"");
+  if(paidAt && !/^\d{4}-\d{2}-\d{2}$/.test(paidAt)) return res.status(400).json({error:"Enter a valid payment date."});
+  if((periodStartDate && !/^\d{4}-\d{2}-\d{2}$/.test(periodStartDate)) || (periodEndDate && !/^\d{4}-\d{2}-\d{2}$/.test(periodEndDate)) || (periodStartDate && periodEndDate && periodEndDate<periodStartDate)) return res.status(400).json({error:"Enter valid coverage dates. The end date cannot be before the start date."});
   if(!memberId || !Number.isFinite(amount) || amount<=0 || !["registration","membership","other"].includes(paymentType)) return res.status(400).json({error:"Enter a member, a valid amount and payment type."});
   const client=await pool.connect();
   try {
@@ -595,13 +600,13 @@ app.post("/api/payments", requireAdmin, requireDatabase, async (req,res) => {
     const found=await client.query("SELECT * FROM members WHERE member_id=$1 FOR UPDATE",[memberId]);
     if(!found.rowCount){ await client.query("ROLLBACK"); return res.status(404).json({error:"Member not found."}); }
     const member=found.rows[0];
-    if(paymentType==="membership" && member.plan==="Monthly" && !/^\d{4}-(0[1-9]|1[0-2])$/.test(subscriptionMonth)){await client.query("ROLLBACK");return res.status(400).json({error:"Select the month this monthly subscription covers."});}
+    if(paymentType==="membership" && member.plan==="Monthly" && !(/^\d{4}-(0[1-9]|1[0-2])$/.test(subscriptionMonth) || (periodStartDate && periodEndDate))){await client.query("ROLLBACK");return res.status(400).json({error:"Select the month covered or enter both coverage dates."});}
     const period=paymentType==="membership" && member.plan==="Monthly" ? subscriptionMonth : null;
     const registrationMonth=paymentType==="registration" ? String(member.membership_start_date).slice(0,7) : null;
-    const saved=await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference,plan_at_payment,subscription_month,registration_month) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,member_id AS \"memberId\",amount,payment_type AS \"paymentType\",method,reference,paid_at AS \"paidAt\",plan_at_payment AS \"planAtPayment\",subscription_month AS \"subscriptionMonth\",registration_month AS \"registrationMonth\"",[memberId,amount,paymentType,method,reference,member.plan,period,registrationMonth]);
+    const saved=await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference,plan_at_payment,subscription_month,registration_month,paid_at,period_start_date,period_end_date) VALUES($1,$2,$3,$4,$5,$6,$7,$8,COALESCE(NULLIF($9,'')::date::timestamptz,NOW()),NULLIF($10,'')::date,NULLIF($11,'')::date) RETURNING id,member_id AS \"memberId\",amount,payment_type AS \"paymentType\",method,reference,paid_at AS \"paidAt\",plan_at_payment AS \"planAtPayment\",subscription_month AS \"subscriptionMonth\",registration_month AS \"registrationMonth\",period_start_date AS \"periodStartDate\",period_end_date AS \"periodEndDate\"",[memberId,amount,paymentType,method,reference,member.plan,period,registrationMonth,paidAt,periodStartDate,periodEndDate]);
     if(paymentType==="registration") await client.query("UPDATE members SET registration_fee=registration_fee+$2,updated_at=NOW() WHERE member_id=$1",[memberId,amount]);
     if(paymentType==="membership") {
-      if(member.plan==="Monthly") await client.query("UPDATE members SET membership_fee=membership_fee+$2,expires_on=(($3||'-01')::date+INTERVAL '1 month - 1 day')::date,updated_at=NOW() WHERE member_id=$1",[memberId,amount,period]);
+      if(member.plan==="Monthly") { if(periodEndDate) await client.query("UPDATE members SET membership_fee=membership_fee+$2,expires_on=GREATEST(COALESCE(expires_on,$3::date),$3::date),updated_at=NOW() WHERE member_id=$1",[memberId,amount,periodEndDate]); else await client.query("UPDATE members SET membership_fee=membership_fee+$2,expires_on=GREATEST(COALESCE(expires_on,(($3||'-01')::date+INTERVAL '1 month - 1 day')::date),(($3||'-01')::date+INTERVAL '1 month - 1 day')::date),updated_at=NOW() WHERE member_id=$1",[memberId,amount,period]); }
       else {const days=member.plan==="Daily"?1:7;await client.query("UPDATE members SET membership_fee=membership_fee+$2,expires_on=(GREATEST(COALESCE(expires_on,CURRENT_DATE),CURRENT_DATE)+($3::text||' days')::interval)::date,updated_at=NOW() WHERE member_id=$1",[memberId,amount,days]);}
     }
     await client.query("COMMIT");
@@ -612,6 +617,32 @@ app.post("/api/payments", requireAdmin, requireDatabase, async (req,res) => {
     console.error("Payment save failed:",error.message);
     res.status(500).json({error:"Could not record payment."});
   } finally { client.release(); }
+});
+
+
+app.put("/api/payments/:id", requireAdmin, requireDatabase, async (req,res) => {
+  const id=String(req.params.id||""), amount=Number(req.body.amount);
+  const paymentType=String(req.body.paymentType||""), method=String(req.body.method||"Cash").slice(0,40);
+  const reference=String(req.body.reference||"").slice(0,100), paidAt=String(req.body.paidAt||"");
+  const start=String(req.body.periodStartDate||""), end=String(req.body.periodEndDate||"");
+  if(!/^\d+$/.test(id)||!Number.isFinite(amount)||amount<=0||!["registration","membership","other"].includes(paymentType)||! /^\d{4}-\d{2}-\d{2}$/.test(paidAt)) return res.status(400).json({error:"Enter a valid date, amount and payment type."});
+  if((start&&! /^\d{4}-\d{2}-\d{2}$/.test(start))||(end&&! /^\d{4}-\d{2}-\d{2}$/.test(end))||(start&&end&&end<start)) return res.status(400).json({error:"Enter valid coverage dates."});
+  const client=await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const old=await client.query("SELECT * FROM payments WHERE id=$1 FOR UPDATE",[id]);
+    if(!old.rowCount){await client.query("ROLLBACK");return res.status(404).json({error:"Payment record not found."});}
+    const p=old.rows[0];
+    const updated=await client.query("UPDATE payments SET amount=$2,payment_type=$3,method=$4,reference=$5,paid_at=$6::date::timestamptz,period_start_date=NULLIF($7,'')::date,period_end_date=NULLIF($8,'')::date WHERE id=$1 RETURNING id,member_id AS \"memberId\",amount,payment_type AS \"paymentType\",method,reference,paid_at AS \"paidAt\",period_start_date AS \"periodStartDate\",period_end_date AS \"periodEndDate\"",[id,amount,paymentType,method,reference,paidAt,start,end]);
+    const oldColumn=p.payment_type==="registration"?"registration_fee":p.payment_type==="membership"?"membership_fee":null;
+    const newColumn=paymentType==="registration"?"registration_fee":paymentType==="membership"?"membership_fee":null;
+    if(oldColumn) await client.query("UPDATE members SET "+oldColumn+"=GREATEST(0,"+oldColumn+"-$2),updated_at=NOW() WHERE member_id=$1",[p.member_id,Number(p.amount)]);
+    if(newColumn) await client.query("UPDATE members SET "+newColumn+"="+newColumn+"+$2,updated_at=NOW() WHERE member_id=$1",[p.member_id,amount]);
+    if(paymentType==="membership" && end) await client.query("UPDATE members SET expires_on=GREATEST(COALESCE(expires_on,$2::date),$2::date),updated_at=NOW() WHERE member_id=$1",[p.member_id,end]);
+    await client.query("COMMIT");
+    res.json({ok:true,message:"Payment history updated.",payment:updated.rows[0]});
+  } catch(error){await client.query("ROLLBACK").catch(()=>{});console.error("Payment edit failed:",error.message);res.status(500).json({error:"Could not update this payment record."});}
+  finally{client.release();}
 });
 
 // Member QR check-in: the unique QR token is a credential and is never accepted from a member ID alone.

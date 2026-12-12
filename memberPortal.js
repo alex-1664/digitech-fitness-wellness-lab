@@ -319,7 +319,7 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
 
   app.get("/api/member/payments", requireDatabase, requireMember, async (req, res) => {
     try {
-      const result = await pool.query("SELECT id,amount,payment_type AS \"paymentType\",method,reference,paid_at AS \"paidAt\",subscription_month AS \"subscriptionMonth\",registration_month AS \"registrationMonth\" FROM payments WHERE member_id=$1 ORDER BY paid_at DESC LIMIT 100", [req.memberAccount.member_id]);
+      const result = await pool.query("SELECT id,amount,payment_type AS \"paymentType\",method,reference,paid_at AS \"paidAt\",subscription_month AS \"subscriptionMonth\",registration_month AS \"registrationMonth\",period_start_date AS \"periodStartDate\",period_end_date AS \"periodEndDate\" FROM payments WHERE member_id=$1 ORDER BY paid_at DESC LIMIT 100", [req.memberAccount.member_id]);
       res.json(result.rows);
     } catch (error) {
       console.error("Member payments failed:", error.message);
