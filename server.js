@@ -600,10 +600,10 @@ app.post("/api/attendance/scan", requireDatabase, async (req,res) => {
 
 // Public member self check-in from the permanent gym QR code.
 const selfCheckinAttempts = new Map();
-function selfCheckinRateLimit(req,res,next) { const now=Date.now(); const recent=(selfCheckinAttempts.get(req.ip)||[]).filter(t=>now-t<10*60*1000); if(recent.length>=12) return res.status(429).json({error:"Too many attempts. Please wait a few minutes and try again."}); recent.push(now); selfCheckinAttempts.set(req.ip,recent); next(); }
+function selfCheckinRateLimit(req,res,next) { const now=Date.now(); const recent=(selfCheckinAttempts.get(req.ip)||[]).filter(t=>now-t<10*60*1000); if(recent.length>=120) return res.status(429).json({error:"Too many attempts from this network. Please wait a few minutes and try again."}); recent.push(now); selfCheckinAttempts.set(req.ip,recent); next(); }
 app.post("/api/attendance/self-check-in", selfCheckinRateLimit, requireDatabase, async (req,res) => {
-  const memberId=String(req.body.memberId||"").trim();
-  if(!memberId || memberId.length>80) return res.status(400).json({error:"Enter your DigiTech member ID."});
+  const memberId=String(req.body.memberId||req.body.id||req.body.member_id||"").trim();
+  if(!memberId || memberId.length>80) return res.status(400).json({error:"Enter your ID number / DigiTech member ID."});
   const client=await pool.connect();
   try { await client.query("BEGIN"); await client.query("SELECT pg_advisory_xact_lock(hashtext($1))",[memberId]);
     const found=await client.query("SELECT member_id,name,expires_on FROM members WHERE member_id=$1",[memberId]);
