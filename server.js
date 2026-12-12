@@ -463,11 +463,13 @@ app.post("/api/mpesa/stkpush", requireAdmin, requireDatabase, async (req,res) =>
   let phone;
   try { phone=mpesaPhone(req.body.phone || ""); }
   catch(error) { return res.status(400).json({error:error.message}); }
-  const memberResult=await pool.query("SELECT member_id,name,phone FROM members WHERE member_id=$1",[memberId]);
+  const memberResult=await pool.query("SELECT member_id,name,phone,plan FROM members WHERE member_id=$1",[memberId]);
+  const subscriptionMonth=paymentType==="membership" && memberResult.rows[0]?.plan==="Monthly" ? String(req.body.subscriptionMonth||"") : null;
+  if(paymentType==="membership" && memberResult.rows[0]?.plan==="Monthly" && !/^\d{4}-(0[1-9]|1[0-2])$/.test(subscriptionMonth)) return res.status(400).json({error:"Select the month this monthly subscription covers."});
   if(!memberResult.rowCount) return res.status(404).json({error:"Member not found."});
   const reference="DG"+Date.now().toString(36).toUpperCase()+crypto.randomBytes(3).toString("hex").toUpperCase();
   try {
-    await pool.query("INSERT INTO mpesa_transactions(request_reference,member_id,amount,payment_type,phone,status) VALUES($1,$2,$3,$4,$5,'initiated')",[reference,memberId,amount,paymentType,phone]);
+    await pool.query("INSERT INTO mpesa_transactions(request_reference,member_id,amount,payment_type,phone,status,subscription_month) VALUES($1,$2,$3,$4,$5,'initiated',$6)",[reference,memberId,amount,paymentType,phone,subscriptionMonth]);
     const {token,host}=await mpesaAccessToken(config);
     const timestamp=mpesaTimestamp();
     const password=Buffer.from(config.shortcode+config.passkey+timestamp).toString("base64");
@@ -521,7 +523,7 @@ app.post("/api/mpesa/callback/:token", async (req,res) => {
     }
     const member=await client.query("SELECT member_id,name,phone,plan FROM members WHERE member_id=$1",[tx.member_id]);
     if(!member.rowCount) throw new Error("Member linked to successful M-Pesa payment no longer exists.");
-    const payment=await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference,plan_at_payment) VALUES($1,$2,$3,'M-Pesa',$4,$5) RETURNING id",[tx.member_id,paidAmount,tx.payment_type,receipt,member.rows[0].plan]);
+    const payment=await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference,plan_at_payment,subscription_month) VALUES($1,$2,$3,'M-Pesa',$4,$5,$6) RETURNING id",[tx.member_id,paidAmount,tx.payment_type,receipt,member.rows[0].plan,tx.subscription_month]);
     if(tx.payment_type==="registration") await client.query("UPDATE members SET registration_fee=registration_fee+$2,updated_at=NOW() WHERE member_id=$1",[tx.member_id]);
     if(tx.payment_type==="membership") {
       const days=member.rows[0].plan==="Daily"?1:member.rows[0].plan==="Weekly"?7:30;
@@ -543,7 +545,7 @@ app.get("/api/mpesa/status/:reference", requireAdmin, requireDatabase, async (re
 
 app.get("/api/payments", requireAdmin, requireDatabase, async (req,res) => {
   try {
-    const result = await pool.query(`SELECT p.id,p.member_id AS "memberId",m.name,p.amount,p.payment_type AS "paymentType",p.method,p.reference,p.paid_at AS "paidAt" FROM payments p JOIN members m ON m.member_id=p.member_id ORDER BY p.paid_at DESC LIMIT 500`);
+    const result = await pool.query(`SELECT p.id,p.member_id AS "memberId",m.name,p.amount,p.payment_type AS "paymentType",p.method,p.reference,p.paid_at AS "paidAt",p.plan_at_payment AS "planAtPayment",p.subscription_month AS "subscriptionMonth" FROM payments p JOIN members m ON m.member_id=p.member_id ORDER BY p.paid_at DESC LIMIT 500`);
     res.json(result.rows);
   } catch(error) { console.error("Payments list failed:",error.message); res.status(500).json({error:"Could not load payments."}); }
 });
@@ -554,6 +556,7 @@ app.post("/api/payments", requireAdmin, requireDatabase, async (req,res) => {
   const paymentType=String(req.body.paymentType||"membership");
   const method=String(req.body.method||"Cash").slice(0,40);
   const reference=String(req.body.reference||"").slice(0,100);
+  const subscriptionMonth=String(req.body.subscriptionMonth||"");
   if(!memberId || !Number.isFinite(amount) || amount<=0 || !["registration","membership","other"].includes(paymentType)) return res.status(400).json({error:"Enter a member, a valid amount and payment type."});
   const client=await pool.connect();
   try {
@@ -561,11 +564,13 @@ app.post("/api/payments", requireAdmin, requireDatabase, async (req,res) => {
     const found=await client.query("SELECT * FROM members WHERE member_id=$1 FOR UPDATE",[memberId]);
     if(!found.rowCount){ await client.query("ROLLBACK"); return res.status(404).json({error:"Member not found."}); }
     const member=found.rows[0];
-    const saved=await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference,plan_at_payment) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,member_id AS \"memberId\",amount,payment_type AS \"paymentType\",method,reference,paid_at AS \"paidAt\"",[memberId,amount,paymentType,method,reference,member.plan]);
+    if(paymentType==="membership" && member.plan==="Monthly" && !/^\\d{4}-(0[1-9]|1[0-2])$/.test(subscriptionMonth)){await client.query("ROLLBACK");return res.status(400).json({error:"Select the month this monthly subscription covers."});}
+    const period=paymentType==="membership" && member.plan==="Monthly" ? subscriptionMonth : null;
+    const saved=await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference,plan_at_payment,subscription_month) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,member_id AS \"memberId\",amount,payment_type AS \"paymentType\",method,reference,paid_at AS \"paidAt\",plan_at_payment AS \"planAtPayment\",subscription_month AS \"subscriptionMonth\"",[memberId,amount,paymentType,method,reference,member.plan,period]);
     if(paymentType==="registration") await client.query("UPDATE members SET registration_fee=registration_fee+$2,updated_at=NOW() WHERE member_id=$1",[memberId,amount]);
     if(paymentType==="membership") {
-      const days=member.plan==="Daily"?1:member.plan==="Weekly"?7:30;
-      await client.query("UPDATE members SET membership_fee=membership_fee+$2,expires_on=(GREATEST(COALESCE(expires_on,CURRENT_DATE),CURRENT_DATE)+($3::text||' days')::interval)::date,updated_at=NOW() WHERE member_id=$1",[memberId,amount,days]);
+      if(member.plan==="Monthly") await client.query("UPDATE members SET membership_fee=membership_fee+$2,expires_on=(($3||'-01')::date+INTERVAL '1 month - 1 day')::date,updated_at=NOW() WHERE member_id=$1",[memberId,amount,period]);
+      else {const days=member.plan==="Daily"?1:7;await client.query("UPDATE members SET membership_fee=membership_fee+$2,expires_on=(GREATEST(COALESCE(expires_on,CURRENT_DATE),CURRENT_DATE)+($3::text||' days')::interval)::date,updated_at=NOW() WHERE member_id=$1",[memberId,amount,days]);}
     }
     await client.query("COMMIT");
     const sms=await sendPaymentSms({name:member.name,phone:member.phone},amount,paymentType);
