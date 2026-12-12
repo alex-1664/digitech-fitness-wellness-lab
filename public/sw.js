@@ -1,5 +1,25 @@
-const CACHE="digitech-member-v1";
-const ASSETS=["/member-login.html","/member.html","/js/member-login.js","/js/member.js","/manifest.webmanifest","/icons/digitech.svg"];
+const CACHE="digitech-app-shell-v2";
+const ASSETS=[
+  "/",
+  "/login.html",
+  "/js/login.js",
+  "/member-login.html",
+  "/member.html",
+  "/js/member-login.js",
+  "/js/member.js",
+  "/manifest.webmanifest",
+  "/admin.webmanifest",
+  "/icons/digitech.svg"
+];
 self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS))));
-self.addEventListener("activate",event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k))))));
-self.addEventListener("fetch",event=>{const url=new URL(event.request.url);if(event.request.method!=="GET"||url.origin!==location.origin||url.pathname.startsWith("/api/"))return;event.respondWith(fetch(event.request).catch(()=>caches.match(event.request).then(hit=>hit||caches.match("/member-login.html"))));});
+self.addEventListener("activate",event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith("digitech-")&&k!==CACHE).map(k=>caches.delete(k))))));
+self.addEventListener("fetch",event=>{
+  const url=new URL(event.request.url);
+  if(event.request.method!=="GET"||url.origin!==location.origin||url.pathname.startsWith("/api/"))return;
+  event.respondWith(fetch(event.request).then(response=>{
+    if(response.ok&&url.pathname!="/dashboard.html"&&url.pathname!="/member.html"){
+      const copy=response.clone();caches.open(CACHE).then(cache=>cache.put(event.request,copy));
+    }
+    return response;
+  }).catch(()=>caches.match(event.request).then(hit=>hit||caches.match(url.pathname==="/login.html"?"/login.html":"/member-login.html"))));
+});
