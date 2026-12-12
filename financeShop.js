@@ -9,6 +9,7 @@ function monthBounds(value) {
 }
 function validAmount(value) { const n=Number(value); return Number.isFinite(n)&&n>0&&n<=100000000?n:null; }
 function safeText(value,max=160) { return String(value||"").trim().slice(0,max); }
+function validProductImage(value) { const image=String(value||""); return image.length<=4200000 && (!image || /^https:\/\//i.test(image) || /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/i.test(image)); }
 
 async function initializeFinanceShop(pool) {
   await pool.query("ALTER TABLE payments ADD COLUMN IF NOT EXISTS plan_at_payment TEXT");
@@ -121,9 +122,9 @@ function registerFinanceShopRoutes(app,pool,requireAdmin,requireDatabase) {
     catch(e){console.error("Admin products failed:",e.message);res.status(500).json({error:"Could not load products."});}
   });
   app.post("/api/shop/products",requireAdmin,requireDatabase,async(req,res)=>{
-    const name=safeText(req.body.name,100),description=safeText(req.body.description,500),price=Number(req.body.price),cost=Number(req.body.costPrice||0),image=safeText(req.body.imageUrl,2000);
+    const name=safeText(req.body.name,100),description=safeText(req.body.description,500),price=Number(req.body.price),cost=Number(req.body.costPrice||0),image=safeText(req.body.imageUrl,4200000);
     const sizes=Array.isArray(req.body.sizes)?req.body.sizes.map(x=>safeText(x,12)).filter(Boolean).slice(0,12):[];
-    if(!name||!Number.isFinite(price)||price<0||!Number.isFinite(cost)||cost<0||(image&&!/^https:\/\//i.test(image)))return res.status(400).json({error:"Enter a name, valid prices and an HTTPS image URL."});
+    if(!name||!Number.isFinite(price)||price<0||!Number.isFinite(cost)||cost<0||!validProductImage(image))return res.status(400).json({error:"Enter a name, valid prices and a supported image upload or HTTPS image URL."});
     try{const r=await pool.query("INSERT INTO shop_products(name,description,image_url,price,cost_price,sizes) VALUES($1,$2,$3,$4,$5,$6::jsonb) RETURNING id,name,price,cost_price AS \"costPrice\",stock_qty AS \"stockQty\",sizes,active",
       [name,description,image,price,cost,JSON.stringify(sizes)]);res.status(201).json({message:"Product added.",product:r.rows[0]});}
     catch(e){console.error("Product create failed:",e.message);res.status(500).json({error:"Could not add product."});}
@@ -131,7 +132,7 @@ function registerFinanceShopRoutes(app,pool,requireAdmin,requireDatabase) {
   app.put("/api/shop/products/:id",requireAdmin,requireDatabase,async(req,res)=>{
     const id=Number(req.params.id),name=safeText(req.body.name,100),description=safeText(req.body.description,500),price=Number(req.body.price),cost=Number(req.body.costPrice||0),image=safeText(req.body.imageUrl,2000);
     const sizes=Array.isArray(req.body.sizes)?req.body.sizes.map(x=>safeText(x,12)).filter(Boolean).slice(0,12):[];
-    if(!Number.isInteger(id)||id<1||!name||!Number.isFinite(price)||price<0||!Number.isFinite(cost)||cost<0||(image&&!/^https:\/\//i.test(image)))return res.status(400).json({error:"Enter valid product details."});
+    if(!Number.isInteger(id)||id<1||!name||!Number.isFinite(price)||price<0||!Number.isFinite(cost)||cost<0||(image&&!/^https:\/\//i.test(image)))return res.status(400).json({error:"Enter valid product details and a supported image upload or HTTPS image URL."});
     try{const r=await pool.query("UPDATE shop_products SET name=$2,description=$3,image_url=$4,price=$5,cost_price=$6,sizes=$7::jsonb,active=$8,updated_at=NOW() WHERE id=$1 RETURNING id,name,price,cost_price AS \"costPrice\",stock_qty AS \"stockQty\",sizes,active",
       [id,name,description,image,price,cost,JSON.stringify(sizes),req.body.active!==false]);if(!r.rowCount)return res.status(404).json({error:"Product not found."});res.json({message:"Product updated.",product:r.rows[0]});}
     catch(e){console.error("Product update failed:",e.message);res.status(500).json({error:"Could not update product."});}
