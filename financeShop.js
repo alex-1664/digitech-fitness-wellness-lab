@@ -15,6 +15,9 @@ async function initializeFinanceShop(pool) {
   await pool.query("ALTER TABLE payments ADD COLUMN IF NOT EXISTS plan_at_payment TEXT");
   await pool.query("ALTER TABLE payments ADD COLUMN IF NOT EXISTS subscription_month TEXT");
   await pool.query("ALTER TABLE payments ADD COLUMN IF NOT EXISTS registration_month TEXT");
+  await pool.query("ALTER TABLE payments ADD COLUMN IF NOT EXISTS period_start_date DATE");
+  await pool.query("ALTER TABLE payments ADD COLUMN IF NOT EXISTS period_end_date DATE");
+  await pool.query("UPDATE payments SET period_start_date=(subscription_month||'-01')::date,period_end_date=((subscription_month||'-01')::date+INTERVAL '1 month - 1 day')::date WHERE payment_type='membership' AND subscription_month IS NOT NULL AND period_start_date IS NULL AND period_end_date IS NULL");
   await pool.query("ALTER TABLE mpesa_transactions ADD COLUMN IF NOT EXISTS subscription_month TEXT");
   await pool.query("UPDATE payments p SET registration_month=TO_CHAR(m.membership_start_date,'YYYY-MM') FROM members m WHERE p.member_id=m.member_id AND p.payment_type='registration' AND p.registration_month IS NULL");
   await pool.query("UPDATE payments p SET plan_at_payment=m.plan FROM members m WHERE p.member_id=m.member_id AND p.payment_type='membership' AND p.plan_at_payment IS NULL");
