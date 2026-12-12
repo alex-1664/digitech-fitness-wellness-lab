@@ -302,17 +302,19 @@ app.post(["/add-member", "/api/members"], requireAdmin, requireDatabase, async (
   let m;
   try { m = normalizeMember(req.body); }
   catch (error) { return res.status(400).json({ error: error.message }); }
+  const subscriptionMonth=String(req.body.subscriptionMonth||"");
+  if(m.plan==="Monthly" && m.membershipFee>0 && !/^\d{4}-(0[1-9]|1[0-2])$/.test(subscriptionMonth)) return res.status(400).json({error:"Select the month this monthly subscription covers."});
   const weights = Array.isArray(req.body.weights) ? req.body.weights : [{ date: new Date().toISOString().slice(0, 10), weight: m.weight }];
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     const result = await client.query(
       `INSERT INTO members (member_id,name,phone,emergency_name,emergency_phone,weight,plan,registration_fee,membership_fee,reg_date,membership_start_date,photo,weights,expires_on)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,CURRENT_DATE,$10::date,$11,$12::jsonb,CASE WHEN $9::numeric > 0 THEN $10::date + CASE $7::text WHEN 'Daily' THEN 1 WHEN 'Weekly' THEN 7 ELSE 30 END ELSE NULL END) RETURNING *`,
-      [m.id,m.name,m.phone,m.emergencyName,m.emergencyPhone,m.weight,m.plan,m.regFee,m.membershipFee,m.membershipStartDate,m.photo || null,JSON.stringify(weights)]
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,CURRENT_DATE,$10::date,$11,$12::jsonb,CASE WHEN $9::numeric > 0 THEN CASE WHEN $7::text='Monthly' THEN (($13||'-01')::date+INTERVAL '1 month - 1 day')::date ELSE $10::date + CASE $7::text WHEN 'Daily' THEN 1 ELSE 7 END END ELSE NULL END) RETURNING *`,
+      [m.id,m.name,m.phone,m.emergencyName,m.emergencyPhone,m.weight,m.plan,m.regFee,m.membershipFee,m.membershipStartDate,m.photo || null,JSON.stringify(weights),subscriptionMonth || null]
     );
     if (m.regFee > 0) await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference,plan_at_payment) VALUES($1,$2,'registration','Opening balance','Registration at sign-up',$3)",[m.id,m.regFee,m.plan]);
-    if (m.membershipFee > 0) await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference,plan_at_payment) VALUES($1,$2,'membership','Opening balance','Membership at sign-up',$3)",[m.id,m.membershipFee,m.plan]);
+    if (m.membershipFee > 0) await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference,plan_at_payment,subscription_month) VALUES($1,$2,'membership','Opening balance','Membership at sign-up',$3,$4)",[m.id,m.membershipFee,m.plan,m.plan==="Monthly"?subscriptionMonth:null]);
     await client.query("COMMIT");
     const sms = await sendRegistrationSms(m);
     const responsePayload = {
