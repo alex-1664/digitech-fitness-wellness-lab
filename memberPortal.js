@@ -152,10 +152,10 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
 
 
   function normalizeKenyanPhone(value) {
-    let phone = String(value || "").replace(/[\\s()-]/g, "");
-    if (/^0[17]\\d{8}$/.test(phone)) phone = "254" + phone.slice(1);
-    else if (/^\\+254[17]\\d{8}$/.test(phone)) phone = phone.slice(1);
-    return /^254[17]\\d{8}$/.test(phone) ? phone : "";
+    let phone = String(value || "").replace(/[\s()-]/g, "");
+    if (/^0[17]\d{8}$/.test(phone)) phone = "254" + phone.slice(1);
+    else if (/^\+254[17]\d{8}$/.test(phone)) phone = phone.slice(1);
+    return /^254[17]\d{8}$/.test(phone) ? phone : "";
   }
   function maskPhone(phone) { return phone ? phone.slice(0, 6) + "•••" + phone.slice(-2) : ""; }
   function otpHash(memberId, code) {
@@ -192,7 +192,7 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
 
   app.post("/api/member-auth/forgot-password/verify", requireDatabase, async (req,res) => {
     const memberId=String(req.body.memberId||"").trim(), code=String(req.body.otp||"").trim(), next=String(req.body.newPassword||"");
-    if(!memberId || !/^\\d{6}$/.test(code)) return res.status(400).json({error:"Enter your member ID and the 6-digit OTP."});
+    if(!memberId || !/^\d{6}$/.test(code)) return res.status(400).json({error:"Enter your member ID and the 6-digit OTP."});
     if(next.length<4 || next.length>200) return res.status(400).json({error:"Your new password must contain at least 4 characters."});
     try {
       const result=await pool.query("SELECT code_hash,expires_at,attempts FROM member_password_otps WHERE member_id=$1",[memberId]);
