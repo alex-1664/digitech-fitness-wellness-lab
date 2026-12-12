@@ -70,9 +70,9 @@ function registerFinanceShopRoutes(app,pool,requireAdmin,requireDatabase) {
           SELECT d.calendar_date::date::text AS date,COALESCE(a.people,0)::int AS attendance,
             COALESCE(p.daily_income,0)::numeric(12,2) AS "dailyIncome",COALESCE(p.payers,0)::int AS "dailyPayers"
           FROM generate_series($1::date,($2::date-INTERVAL '1 day'),'1 day') AS d(calendar_date)
-          LEFT JOIN (SELECT (check_in AT TIME ZONE 'Africa/Nairobi')::date day,COUNT(*)::int people FROM attendance
+          LEFT JOIN (SELECT (check_in AT TIME ZONE 'Africa/Nairobi')::date AS attendance_date,COUNT(*)::int people FROM attendance
             WHERE (check_in AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (check_in AT TIME ZONE 'Africa/Nairobi')::date < $2::date GROUP BY 1) a ON a.attendance_date=d.calendar_date::date
-          LEFT JOIN (SELECT (paid_at AT TIME ZONE 'Africa/Nairobi')::date day,SUM(amount) daily_income,COUNT(*)::int payers FROM payments
+          LEFT JOIN (SELECT (paid_at AT TIME ZONE 'Africa/Nairobi')::date AS payment_date,SUM(amount) daily_income,COUNT(*)::int payers FROM payments
             WHERE payment_type='membership' AND plan_at_payment='Daily'
             AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date < $2::date GROUP BY 1) p ON p.payment_date=d.calendar_date::date
           ORDER BY d.calendar_date
