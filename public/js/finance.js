@@ -7,7 +7,7 @@ let report=null;
 function toast(s){$("toast").textContent=s;$("toast").style.display="block";setTimeout(()=>$("toast").style.display="none",4000);}
 function render(r){report=r;const v=r.income;["daily","weekly","monthly","registration","shop","expenses","shopCost","profit"].forEach(id=>$(id).textContent=money(({daily:v.daily,weekly:v.weekly,monthly:v.monthly,registration:v.registration,shop:v.shop,expenses:r.expenseTotal,shopCost:r.shop.cost,profit:r.profit})[id]));
 $("dailyBody").innerHTML=r.attendance.map(x=>'<tr><td>'+safe(x.date)+'</td><td>'+x.attendance+'</td><td>'+x.dailyPayers+'</td><td>'+money(x.dailyIncome)+'</td></tr>').join("")||'<tr><td colspan="4">No attendance recorded this month.</td></tr>';
-$("registrationBody").innerHTML=r.registrationEntries.map(x=>'<tr><td>'+safe(String(x.date).slice(0,10))+'</td><td>'+safe(x.memberName)+'</td><td>'+safe(x.memberId)+'</td><td>'+safe(x.method)+'</td><td>'+safe(x.reference)+'</td><td>'+money(x.amount)+'</td></tr>').join("")||'<tr><td colspan="6">No registration fees recorded this month.</td></tr>';
+$("registrationBody").innerHTML=r.registrationEntries.map(x=>'<tr><td>'+safe(x.registrationMonth||r.month)+'</td><td>'+safe(String(x.date).slice(0,10))+'</td><td>'+safe(x.memberName)+'</td><td>'+safe(x.memberId)+'</td><td>'+safe(x.method)+'</td><td>'+safe(x.reference)+'</td><td>'+money(x.amount)+'</td></tr>').join("")||'<tr><td colspan="7">No registration fees allocated to this month.</td></tr>';
 $("expenseBody").innerHTML=r.expenseEntries.map(x=>'<tr><td>'+safe(String(x.expenseDate).slice(0,10))+'</td><td>'+safe(x.category)+'</td><td>'+safe(x.description)+'</td><td>'+safe(x.paymentMethod)+'</td><td>'+money(x.amount)+'</td></tr>').join("")||'<tr><td colspan="5">No expenses recorded.</td></tr>';
 const rows=[["Daily membership",v.daily],["Weekly membership",v.weekly],["Monthly membership",v.monthly],["Registration fees",v.registration],["Other payments",v.other],["Gym shop sales",v.shop],["Total revenue",v.total],["Operating expenses",-r.expenseTotal],["Shop cost of goods sold (information only)",r.shop.cost],["Operating profit",r.profit],["Stock purchases (cash outflow)",r.stockPurchases],["Net cash movement",r.cashflow]];
 $("incomeBody").innerHTML=rows.map(x=>'<tr><td>'+safe(x[0])+'</td><td>'+money(x[1])+'</td></tr>').join("");
@@ -23,7 +23,7 @@ const wb=XLSX.utils.book_new();
 const add=(name,data)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(data),name);
 add("Profit and Loss",pnl);
 add("Daily Attendance",[["Date","Attendance","Daily payers","Daily income"],...report.attendance.map(x=>[x.date,x.attendance,x.dailyPayers,x.dailyIncome])]);
-add("Registration Fees",[["Date","Member","Member ID","Amount","Method","Reference"],...report.registrationEntries.map(x=>[x.date,x.memberName,x.memberId,x.amount,x.method,x.reference])]);
+add("Registration Fees",[["Started month","Payment date","Member","Member ID","Amount","Method","Reference"],...report.registrationEntries.map(x=>[x.registrationMonth,x.date,x.memberName,x.memberId,x.amount,x.method,x.reference])]);
 add("Expenses",[["Date","Category","Description","Payment method","Reference","Amount"],...report.expenseEntries.map(x=>[x.expenseDate,x.category,x.description,x.paymentMethod,x.reference,x.amount])]);
 add("Shop Sales",[["Sale ID","Customer","Phone","Amount","Payment method","Channel","Date"],...sales.map(x=>[x.id,x.customerName,x.customerPhone,x.total,x.paymentMethod,x.source,x.soldAt])]);
 XLSX.writeFile(wb,"digitech-financial-report-"+report.month+".xlsx");
