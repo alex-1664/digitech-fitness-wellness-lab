@@ -1,6 +1,7 @@
 {
-  "name": "DigiTech Fitness & Wellness Gym",
-  "short_name": "DigiTech",
+  "id": "/member-app",
+  "name": "DigiTech Member App",
+  "short_name": "DigiTech Member",
   "description": "DigiTech Fitness member portal",
   "start_url": "/member-login.html",
   "scope": "/",
