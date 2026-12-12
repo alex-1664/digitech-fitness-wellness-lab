@@ -1,0 +1,289 @@
+const crypto = require("crypto");
+
+const MEMBER_COOKIE = "digitech_member";
+const MEMBER_TTL = 7 * 24 * 60 * 60;
+
+function safeEqual(a, b) {
+  const left = Buffer.from(String(a || ""));
+  const right = Buffer.from(String(b || ""));
+  return left.length === right.length && crypto.timingSafeEqual(left, right);
+}
+function passwordHash(password) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  return salt + ":" + crypto.scryptSync(String(password), salt, 64).toString("hex");
+}
+function verifyPassword(password, saved) {
+  const parts = String(saved || "").split(":");
+  if (parts.length !== 2) return false;
+  return safeEqual(crypto.scryptSync(String(password), parts[0], 64).toString("hex"), parts[1]);
+}
+function signMember(payload) {
+  if (!process.env.SESSION_SECRET) throw new Error("Member login is not configured.");
+  const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  const sig = crypto.createHmac("sha256", process.env.SESSION_SECRET).update(body).digest("base64url");
+  return body + "." + sig;
+}
+function readMemberCookie(req) {
+  const header = req.headers.cookie || "";
+  const item = header.split(";").map(v => v.trim()).find(v => v.startsWith(MEMBER_COOKIE + "="));
+  return item ? decodeURIComponent(item.slice(MEMBER_COOKIE.length + 1)) : "";
+}
+function memberSession(req) {
+  if (!process.env.SESSION_SECRET) return null;
+  const parts = readMemberCookie(req).split(".");
+  if (parts.length !== 2) return null;
+  const expected = crypto.createHmac("sha256", process.env.SESSION_SECRET).update(parts[0]).digest("base64url");
+  if (!safeEqual(parts[1], expected)) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
+    if (!payload.memberId || payload.exp <= Math.floor(Date.now() / 1000)) return null;
+    return payload;
+  } catch (_) { return null; }
+}
+
+async function initializeMemberPortal(pool) {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS member_accounts (
+      member_id TEXT PRIMARY KEY REFERENCES members(member_id) ON DELETE CASCADE,
+      password_hash TEXT NOT NULL,
+      active BOOLEAN NOT NULL DEFAULT TRUE,
+      must_change_password BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      last_login_at TIMESTAMPTZ
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS member_workout_plans (
+      id BIGSERIAL PRIMARY KEY,
+      member_id TEXT NOT NULL REFERENCES members(member_id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      details TEXT NOT NULL DEFAULT '',
+      schedule TEXT NOT NULL DEFAULT '',
+      active BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS gym_announcements (
+      id BIGSERIAL PRIMARY KEY,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      starts_at DATE NOT NULL DEFAULT CURRENT_DATE,
+      expires_at DATE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+}
+
+function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
+  const requireMember = async (req, res, next) => {
+    const session = memberSession(req);
+    if (!session) return res.status(401).json({ error: "Please sign in to your member account." });
+    try {
+      const result = await pool.query(
+        "SELECT a.member_id,a.active,a.must_change_password,m.name,m.phone,m.plan,m.membership_start_date,m.expires_on,m.weight,m.weights FROM member_accounts a JOIN members m ON m.member_id=a.member_id WHERE a.member_id=$1",
+        [session.memberId]
+      );
+      if (!result.rowCount || !result.rows[0].active) return res.status(401).json({ error: "Your member account is inactive. Please contact DigiTech administration." });
+      req.memberAccount = result.rows[0];
+      req.memberSession = session;
+      next();
+    } catch (error) {
+      console.error("Member session lookup failed:", error.message);
+      res.status(503).json({ error: "Member portal is temporarily unavailable." });
+    }
+  };
+
+  app.post("/api/member-auth/login", requireDatabase, async (req, res) => {
+    const memberId = String(req.body.memberId || "").trim();
+    const password = String(req.body.password || "");
+    if (!memberId || !password || memberId.length > 80 || password.length > 200) return res.status(400).json({ error: "Enter your member ID and password." });
+    if (!process.env.SESSION_SECRET) return res.status(503).json({ error: "Member login is not configured by the site administrator." });
+    try {
+      const found = await pool.query("SELECT a.password_hash,a.active,a.must_change_password,m.member_id,m.name FROM member_accounts a JOIN members m ON m.member_id=a.member_id WHERE a.member_id=$1", [memberId]);
+      if (!found.rowCount || !found.rows[0].active || !verifyPassword(password, found.rows[0].password_hash)) return res.status(401).json({ error: "Member ID or password is incorrect." });
+      const row = found.rows[0];
+      await pool.query("UPDATE member_accounts SET last_login_at=NOW() WHERE member_id=$1", [memberId]);
+      const token = signMember({ memberId: row.member_id, exp: Math.floor(Date.now() / 1000) + MEMBER_TTL });
+      res.setHeader("Set-Cookie", MEMBER_COOKIE + "=" + encodeURIComponent(token) + "; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=" + MEMBER_TTL);
+      res.json({ ok: true, name: row.name, mustChangePassword: row.must_change_password, redirect: "/member.html" });
+    } catch (error) {
+      console.error("Member login failed:", error.message);
+      res.status(503).json({ error: "Member sign-in is temporarily unavailable." });
+    }
+  });
+
+  app.post("/api/member-auth/logout", (req, res) => {
+    res.setHeader("Set-Cookie", MEMBER_COOKIE + "=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0");
+    res.json({ ok: true });
+  });
+
+  app.get("/api/member-auth/me", requireDatabase, requireMember, (req, res) => {
+    const m = req.memberAccount;
+    res.json({ authenticated: true, member: { memberId: m.member_id, name: m.name, phone: m.phone, plan: m.plan, membershipStartDate: m.membership_start_date, expiresOn: m.expires_on, weight: Number(m.weight), mustChangePassword: m.must_change_password } });
+  });
+
+  app.post("/api/member-auth/change-password", requireDatabase, requireMember, async (req, res) => {
+    const current = String(req.body.currentPassword || "");
+    const next = String(req.body.newPassword || "");
+    if (next.length < 12 || next.length > 200) return res.status(400).json({ error: "Your new password must contain at least 12 characters." });
+    try {
+      const saved = await pool.query("SELECT password_hash FROM member_accounts WHERE member_id=$1", [req.memberAccount.member_id]);
+      if (!verifyPassword(current, saved.rows[0].password_hash)) return res.status(401).json({ error: "Current password is incorrect." });
+      await pool.query("UPDATE member_accounts SET password_hash=$2,must_change_password=FALSE,updated_at=NOW() WHERE member_id=$1", [req.memberAccount.member_id, passwordHash(next)]);
+      res.json({ ok: true, message: "Password updated successfully." });
+    } catch (error) {
+      console.error("Member password change failed:", error.message);
+      res.status(500).json({ error: "Could not update your password. Please try again." });
+    }
+  });
+
+  app.get("/api/member/dashboard", requireDatabase, requireMember, async (req, res) => {
+    const id = req.memberAccount.member_id;
+    try {
+      const [payments, attendance, weights] = await Promise.all([
+        pool.query("SELECT COALESCE(SUM(amount),0) AS total,COUNT(*) AS count,MAX(paid_at) AS last_paid FROM payments WHERE member_id=$1", [id]),
+        pool.query("SELECT COUNT(*) AS total,MAX(check_in) AS last_visit FROM attendance WHERE member_id=$1", [id]),
+        pool.query("SELECT weight,weights FROM members WHERE member_id=$1", [id])
+      ]);
+      const m = req.memberAccount;
+      res.json({
+        member: { memberId: m.member_id, name: m.name, phone: m.phone, plan: m.plan, membershipStartDate: m.membership_start_date, expiresOn: m.expires_on, weight: Number(m.weight) },
+        payments: { total: Number(payments.rows[0].total), count: Number(payments.rows[0].count), lastPaid: payments.rows[0].last_paid },
+        attendance: { total: Number(attendance.rows[0].total), lastVisit: attendance.rows[0].last_visit },
+        weights: Array.isArray(weights.rows[0].weights) ? weights.rows[0].weights : []
+      });
+    } catch (error) {
+      console.error("Member dashboard failed:", error.message);
+      res.status(500).json({ error: "Could not load your dashboard." });
+    }
+  });
+
+  app.get("/api/member/payments", requireDatabase, requireMember, async (req, res) => {
+    try {
+      const result = await pool.query("SELECT id,amount,payment_type AS \"paymentType\",method,reference,paid_at AS \"paidAt\",subscription_month AS \"subscriptionMonth\",registration_month AS \"registrationMonth\" FROM payments WHERE member_id=$1 ORDER BY paid_at DESC LIMIT 100", [req.memberAccount.member_id]);
+      res.json(result.rows);
+    } catch (error) {
+      console.error("Member payments failed:", error.message);
+      res.status(500).json({ error: "Could not load your payment history." });
+    }
+  });
+
+  app.get("/api/member/attendance", requireDatabase, requireMember, async (req, res) => {
+    try {
+      const result = await pool.query("SELECT check_in AS \"checkIn\",check_out AS \"checkOut\" FROM attendance WHERE member_id=$1 ORDER BY check_in DESC LIMIT 100", [req.memberAccount.member_id]);
+      res.json(result.rows);
+    } catch (error) {
+      console.error("Member attendance failed:", error.message);
+      res.status(500).json({ error: "Could not load your attendance history." });
+    }
+  });
+
+  app.get("/api/member/workouts", requireDatabase, requireMember, async (req, res) => {
+    try {
+      const result = await pool.query("SELECT id,title,details,schedule,created_at AS \"createdAt\" FROM member_workout_plans WHERE member_id=$1 AND active=TRUE ORDER BY created_at DESC", [req.memberAccount.member_id]);
+      res.json(result.rows);
+    } catch (error) {
+      console.error("Member workouts failed:", error.message);
+      res.status(500).json({ error: "Could not load workout plans." });
+    }
+  });
+
+  app.get("/api/member/announcements", requireDatabase, requireMember, async (req, res) => {
+    try {
+      const result = await pool.query("SELECT id,title,body,starts_at AS \"startsAt\",expires_at AS \"expiresAt\" FROM gym_announcements WHERE starts_at<=CURRENT_DATE AND (expires_at IS NULL OR expires_at>=CURRENT_DATE) ORDER BY created_at DESC LIMIT 30");
+      res.json(result.rows);
+    } catch (error) {
+      console.error("Member announcements failed:", error.message);
+      res.status(500).json({ error: "Could not load gym announcements." });
+    }
+  });
+
+  app.get("/api/admin/member-accounts", requireAdmin, requireDatabase, async (req, res) => {
+    try {
+      const result = await pool.query("SELECT m.member_id AS \"memberId\",m.name,m.phone,m.plan,a.active,a.must_change_password AS \"mustChangePassword\",a.created_at AS \"createdAt\",a.last_login_at AS \"lastLoginAt\" FROM members m LEFT JOIN member_accounts a ON a.member_id=m.member_id ORDER BY m.name");
+      res.json(result.rows);
+    } catch (error) {
+      console.error("Member account list failed:", error.message);
+      res.status(500).json({ error: "Could not load member accounts." });
+    }
+  });
+
+  app.post("/api/admin/member-accounts", requireAdmin, requireDatabase, async (req, res) => {
+    const memberId = String(req.body.memberId || "").trim();
+    const temporaryPassword = String(req.body.temporaryPassword || "");
+    if (!memberId || temporaryPassword.length < 12 || temporaryPassword.length > 200) return res.status(400).json({ error: "Choose a member and enter a temporary password of at least 12 characters." });
+    try {
+      const member = await pool.query("SELECT member_id,name FROM members WHERE member_id=$1", [memberId]);
+      if (!member.rowCount) return res.status(404).json({ error: "Member not found. Register the member first." });
+      const result = await pool.query("INSERT INTO member_accounts(member_id,password_hash,active,must_change_password) VALUES($1,$2,TRUE,TRUE) ON CONFLICT(member_id) DO NOTHING RETURNING member_id", [memberId, passwordHash(temporaryPassword)]);
+      if (!result.rowCount) return res.status(409).json({ error: "This member already has a portal account. Use Reset password or activate the existing account." });
+      res.status(201).json({ ok: true, message: "Member account created. Share the temporary password privately; the member must change it after signing in.", member: member.rows[0] });
+    } catch (error) {
+      console.error("Member account creation failed:", error.message);
+      res.status(500).json({ error: "Could not create the member account." });
+    }
+  });
+
+  app.post("/api/admin/member-accounts/:id/reset-password", requireAdmin, requireDatabase, async (req, res) => {
+    const temporaryPassword = String(req.body.temporaryPassword || "");
+    if (temporaryPassword.length < 12 || temporaryPassword.length > 200) return res.status(400).json({ error: "Temporary password must contain at least 12 characters." });
+    try {
+      const result = await pool.query("UPDATE member_accounts SET password_hash=$2,must_change_password=TRUE,active=TRUE,updated_at=NOW() WHERE member_id=$1 RETURNING member_id", [req.params.id, passwordHash(temporaryPassword)]);
+      if (!result.rowCount) return res.status(404).json({ error: "Member portal account not found." });
+      res.json({ ok: true, message: "Temporary password reset. The member must change it after signing in." });
+    } catch (error) {
+      console.error("Member password reset failed:", error.message);
+      res.status(500).json({ error: "Could not reset the member password." });
+    }
+  });
+
+  app.patch("/api/admin/member-accounts/:id/status", requireAdmin, requireDatabase, async (req, res) => {
+    const active = req.body.active;
+    if (typeof active !== "boolean") return res.status(400).json({ error: "Choose whether the account should be active." });
+    try {
+      const result = await pool.query("UPDATE member_accounts SET active=$2,updated_at=NOW() WHERE member_id=$1 RETURNING member_id,active", [req.params.id, active]);
+      if (!result.rowCount) return res.status(404).json({ error: "Member portal account not found." });
+      res.json({ ok: true, account: result.rows[0] });
+    } catch (error) {
+      console.error("Member account status update failed:", error.message);
+      res.status(500).json({ error: "Could not update member account status." });
+    }
+  });
+
+  app.post("/api/admin/member-workouts", requireAdmin, requireDatabase, async (req, res) => {
+    const memberId = String(req.body.memberId || "").trim();
+    const title = String(req.body.title || "").trim().slice(0,120);
+    const details = String(req.body.details || "").trim().slice(0,4000);
+    const schedule = String(req.body.schedule || "").trim().slice(0,500);
+    if (!memberId || !title) return res.status(400).json({ error: "Choose a member and enter a workout title." });
+    try {
+      const result = await pool.query("INSERT INTO member_workout_plans(member_id,title,details,schedule) SELECT member_id,$2,$3,$4 FROM members WHERE member_id=$1 RETURNING id,title", [memberId,title,details,schedule]);
+      if (!result.rowCount) return res.status(404).json({ error: "Member not found." });
+      res.status(201).json({ ok: true, workout: result.rows[0] });
+    } catch (error) {
+      console.error("Workout assignment failed:", error.message);
+      res.status(500).json({ error: "Could not assign the workout plan." });
+    }
+  });
+
+  app.post("/api/admin/announcements", requireAdmin, requireDatabase, async (req, res) => {
+    const title = String(req.body.title || "").trim().slice(0,120);
+    const body = String(req.body.body || "").trim().slice(0,3000);
+    const startsAt = String(req.body.startsAt || "");
+    const expiresAt = String(req.body.expiresAt || "");
+    if (!title || !body) return res.status(400).json({ error: "Enter an announcement title and message." });
+    if (startsAt && !/^\d{4}-\d{2}-\d{2}$/.test(startsAt)) return res.status(400).json({ error: "Enter a valid start date." });
+    if (expiresAt && !/^\d{4}-\d{2}-\d{2}$/.test(expiresAt)) return res.status(400).json({ error: "Enter a valid expiry date." });
+    try {
+      const result = await pool.query("INSERT INTO gym_announcements(title,body,starts_at,expires_at) VALUES($1,$2,COALESCE(NULLIF($3,'')::date,CURRENT_DATE),NULLIF($4,'')::date) RETURNING id,title", [title,body,startsAt,expiresAt]);
+      res.status(201).json({ ok: true, announcement: result.rows[0] });
+    } catch (error) {
+      console.error("Announcement publish failed:", error.message);
+      res.status(500).json({ error: "Could not publish the announcement." });
+    }
+  });
+}
+
+module.exports = { initializeMemberPortal, registerMemberPortalRoutes };
