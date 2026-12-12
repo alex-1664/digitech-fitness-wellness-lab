@@ -4,6 +4,7 @@ const crypto = require("crypto");
 const { Pool } = require("pg");
 const OpenAI = require("openai");
 const { initializeFinanceShop, registerFinanceShopRoutes } = require("./financeShop");
+const { initializeMemberPortal, registerMemberPortalRoutes } = require("./memberPortal");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -106,6 +107,7 @@ async function initializeDatabase() {
   await pool.query("CREATE TABLE IF NOT EXISTS site_settings (key TEXT PRIMARY KEY, value JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await pool.query("CREATE TABLE IF NOT EXISTS admin_credentials (username TEXT PRIMARY KEY, password_hash TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await initializeFinanceShop(pool);
+  await initializeMemberPortal(pool);
   databaseReady = true;
 }
 function requireDatabase(req, res, next) {
@@ -217,6 +219,7 @@ app.post("/api/auth/logout", (req, res) => {
 app.get("/", (req, res) => res.sendFile(path.join(PUBLIC_DIR, "index.html")));
 app.get("/index.html", (req, res) => res.sendFile(path.join(PUBLIC_DIR, "index.html")));
 app.get("/dashboard.html", (req, res, next) => isAuthenticated(req) ? res.sendFile(path.join(PUBLIC_DIR, "dashboard.html")) : res.redirect("/login.html"));
+app.get("/member-portal-admin.html", (req, res) => isAuthenticated(req) ? res.sendFile(path.join(PUBLIC_DIR, "member-portal-admin.html")) : res.redirect("/login.html"));
 app.get("/branding.html", (req, res) => isAuthenticated(req) ? res.sendFile(path.join(PUBLIC_DIR, "branding.html")) : res.redirect("/login.html"));
 
 function toMember(row) {
@@ -686,6 +689,7 @@ app.post("/api/attendance/check-out", requireAdmin, requireDatabase, async (req,
 });
 
 registerFinanceShopRoutes(app, pool, requireAdmin, requireDatabase);
+registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase);
 
 const chatRequests = new Map();
 function chatRateLimit(req, res, next) {
