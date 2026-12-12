@@ -338,7 +338,7 @@ app.post(["/add-member", "/api/members"], requireAdmin, requireDatabase, async (
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CURRENT_DATE,$11::date,$12,$13::jsonb,CASE WHEN $10::numeric > 0 THEN CASE WHEN $8::text='Monthly' THEN (($14||'-01')::date+INTERVAL '1 month - 1 day')::date ELSE $11::date + CASE $8::text WHEN 'Daily' THEN 1 ELSE 7 END END ELSE NULL END,$15,$16::jsonb,$17,$18,$19,$20::jsonb) RETURNING *`,
       [m.id,m.name,m.phone,m.gender,m.emergencyName,m.emergencyPhone,m.weight,m.plan,m.regFee,m.membershipFee,m.membershipStartDate,m.photo || null,JSON.stringify(weights),subscriptionMonth || null,m.medicalConditionStatus,JSON.stringify(m.medicalConditions),m.medicalConditionDetails,m.medicationStatus,m.injuries,JSON.stringify(m.fitnessGoals)]
     );
-    if (m.regFee > 0) await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference,plan_at_payment) VALUES($1,$2,'registration','Opening balance','Registration at sign-up',$3)",[m.id,m.regFee,m.plan]);
+    if (m.regFee > 0) await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference,plan_at_payment,registration_month) VALUES($1,$2,'registration','Opening balance','Registration at sign-up',$3,TO_CHAR($4::date,'YYYY-MM'))",[m.id,m.regFee,m.plan,m.membershipStartDate]);
     if (m.membershipFee > 0) await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference,plan_at_payment,subscription_month) VALUES($1,$2,'membership','Opening balance','Membership at sign-up',$3,$4)",[m.id,m.membershipFee,m.plan,m.plan==="Monthly"?subscriptionMonth:null]);
     await client.query("COMMIT");
     const sms = await sendRegistrationSms(m);
@@ -548,9 +548,10 @@ app.post("/api/mpesa/callback/:token", async (req,res) => {
       await client.query("UPDATE mpesa_transactions SET status='failed',result_code=$2,result_description=$3,callback_payload=$4::jsonb,updated_at=NOW() WHERE id=$1",[tx.id,resultCode,"Callback amount/receipt validation failed",JSON.stringify(req.body)]);
       await client.query("COMMIT");return;
     }
-    const member=await client.query("SELECT member_id,name,phone,plan FROM members WHERE member_id=$1",[tx.member_id]);
+    const member=await client.query("SELECT member_id,name,phone,plan,membership_start_date FROM members WHERE member_id=$1",[tx.member_id]);
     if(!member.rowCount) throw new Error("Member linked to successful M-Pesa payment no longer exists.");
-    const payment=await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference,plan_at_payment,subscription_month) VALUES($1,$2,$3,'M-Pesa',$4,$5,$6) RETURNING id",[tx.member_id,paidAmount,tx.payment_type,receipt,member.rows[0].plan,tx.subscription_month]);
+    const registrationMonth=tx.payment_type==="registration" ? String(member.rows[0].membership_start_date).slice(0,7) : null;
+    const payment=await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference,plan_at_payment,subscription_month,registration_month) VALUES($1,$2,$3,'M-Pesa',$4,$5,$6,$7) RETURNING id",[tx.member_id,paidAmount,tx.payment_type,receipt,member.rows[0].plan,tx.subscription_month,registrationMonth]);
     if(tx.payment_type==="registration") await client.query("UPDATE members SET registration_fee=registration_fee+$2,updated_at=NOW() WHERE member_id=$1",[tx.member_id]);
     if(tx.payment_type==="membership") {
       if(member.rows[0].plan==="Monthly" && tx.subscription_month) await client.query("UPDATE members SET membership_fee=membership_fee+$2,expires_on=(($3||'-01')::date+INTERVAL '1 month - 1 day')::date,updated_at=NOW() WHERE member_id=$1",[tx.member_id,paidAmount,tx.subscription_month]);
@@ -593,7 +594,8 @@ app.post("/api/payments", requireAdmin, requireDatabase, async (req,res) => {
     const member=found.rows[0];
     if(paymentType==="membership" && member.plan==="Monthly" && !/^\d{4}-(0[1-9]|1[0-2])$/.test(subscriptionMonth)){await client.query("ROLLBACK");return res.status(400).json({error:"Select the month this monthly subscription covers."});}
     const period=paymentType==="membership" && member.plan==="Monthly" ? subscriptionMonth : null;
-    const saved=await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference,plan_at_payment,subscription_month) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,member_id AS \"memberId\",amount,payment_type AS \"paymentType\",method,reference,paid_at AS \"paidAt\",plan_at_payment AS \"planAtPayment\",subscription_month AS \"subscriptionMonth\"",[memberId,amount,paymentType,method,reference,member.plan,period]);
+    const registrationMonth=paymentType==="registration" ? String(member.membership_start_date).slice(0,7) : null;
+    const saved=await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference,plan_at_payment,subscription_month,registration_month) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,member_id AS \"memberId\",amount,payment_type AS \"paymentType\",method,reference,paid_at AS \"paidAt\",plan_at_payment AS \"planAtPayment\",subscription_month AS \"subscriptionMonth\",registration_month AS \"registrationMonth\"",[memberId,amount,paymentType,method,reference,member.plan,period,registrationMonth]);
     if(paymentType==="registration") await client.query("UPDATE members SET registration_fee=registration_fee+$2,updated_at=NOW() WHERE member_id=$1",[memberId,amount]);
     if(paymentType==="membership") {
       if(member.plan==="Monthly") await client.query("UPDATE members SET membership_fee=membership_fee+$2,expires_on=(($3||'-01')::date+INTERVAL '1 month - 1 day')::date,updated_at=NOW() WHERE member_id=$1",[memberId,amount,period]);
