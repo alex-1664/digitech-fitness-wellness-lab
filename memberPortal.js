@@ -1,4 +1,5 @@
 const crypto = require("crypto");
+const { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } = require("@simplewebauthn/server");
 
 const MEMBER_COOKIE = "digitech_member";
 const MEMBER_TTL = 7 * 24 * 60 * 60;
@@ -66,6 +67,34 @@ async function initializeMemberPortal(pool) {
     )
   `);
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS member_password_otps (
+      member_id TEXT PRIMARY KEY REFERENCES member_accounts(member_id) ON DELETE CASCADE,
+      code_hash TEXT NOT NULL,
+      expires_at TIMESTAMPTZ NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      last_sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS member_passkeys (
+      credential_id TEXT PRIMARY KEY,
+      member_id TEXT NOT NULL REFERENCES member_accounts(member_id) ON DELETE CASCADE,
+      public_key TEXT NOT NULL,
+      counter BIGINT NOT NULL DEFAULT 0,
+      transports JSONB NOT NULL DEFAULT '[]'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS member_auth_challenges (
+      member_id TEXT NOT NULL REFERENCES member_accounts(member_id) ON DELETE CASCADE,
+      purpose TEXT NOT NULL,
+      challenge TEXT NOT NULL,
+      expires_at TIMESTAMPTZ NOT NULL,
+      PRIMARY KEY(member_id,purpose)
+    )
+  `);
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS gym_announcements (
       id BIGSERIAL PRIMARY KEY,
       title TEXT NOT NULL,
@@ -121,6 +150,127 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
     }
   });
 
+
+  function normalizeKenyanPhone(value) {
+    let phone = String(value || "").replace(/[\\s()-]/g, "");
+    if (/^0[17]\\d{8}$/.test(phone)) phone = "254" + phone.slice(1);
+    else if (/^\\+254[17]\\d{8}$/.test(phone)) phone = phone.slice(1);
+    return /^254[17]\\d{8}$/.test(phone) ? phone : "";
+  }
+  function maskPhone(phone) { return phone ? phone.slice(0, 6) + "•••" + phone.slice(-2) : ""; }
+  function otpHash(memberId, code) {
+    return crypto.createHmac("sha256", process.env.SESSION_SECRET || "digitech-otp-unconfigured").update(memberId + ":" + code).digest("hex");
+  }
+  async function sendMemberOtp(phone, code) {
+    const apiKey = process.env.MACRASMS_API_KEY;
+    const apiUrl = process.env.MACRASMS_API_URL || "https://sms.macrasms.com/api/v1/";
+    const senderId = process.env.MACRASMS_SENDER_ID;
+    if (!apiKey || !senderId) throw new Error("SMS is not configured. The administrator must add MACRASMS_API_KEY and MACRASMS_SENDER_ID in Render.");
+    const response = await fetch(apiUrl, { method:"POST", headers:{ Authorization:"Bearer "+apiKey, "X-Sender-Id":senderId, Accept:"application/json", "Content-Type":"application/json" }, body:JSON.stringify({ recipients:[phone], message_text:"Your DigiTech Fitness password reset code is "+code+". It expires in 5 minutes. Do not share this code." }), signal:AbortSignal.timeout(15000) });
+    const data = await response.json().catch(()=>({}));
+    if (!response.ok || data.success !== true) throw new Error("SMS provider did not accept the OTP message.");
+  }
+
+  app.post("/api/member-auth/forgot-password/request", requireDatabase, async (req,res) => {
+    const memberId = String(req.body.memberId || "").trim();
+    if (!memberId || memberId.length > 80) return res.status(400).json({error:"Enter your member ID."});
+    try {
+      const found = await pool.query("SELECT a.member_id,a.active,m.phone FROM member_accounts a JOIN members m ON m.member_id=a.member_id WHERE a.member_id=$1",[memberId]);
+      if (!found.rowCount || !found.rows[0].active) return res.status(404).json({error:"No active member account was found. Please contact DigiTech administration."});
+      const phone = normalizeKenyanPhone(found.rows[0].phone);
+      if (!phone) return res.status(400).json({error:"The phone number registered with DigiTech is not a valid Kenyan mobile number. Please ask the admin to update it."});
+      const old = await pool.query("SELECT last_sent_at FROM member_password_otps WHERE member_id=$1",[memberId]);
+      if (old.rowCount && Date.now() - new Date(old.rows[0].last_sent_at).getTime() < 60000) return res.status(429).json({error:"Please wait one minute before requesting another OTP."});
+      if (!process.env.MACRASMS_API_KEY || !process.env.MACRASMS_SENDER_ID) return res.status(503).json({error:"SMS delivery is not configured yet. DigiTech admin must configure the SMS provider in Render."});
+      const code = String(crypto.randomInt(100000,1000000));
+      await pool.query("INSERT INTO member_password_otps(member_id,code_hash,expires_at,attempts,last_sent_at) VALUES($1,$2,NOW()+INTERVAL '5 minutes',0,NOW()) ON CONFLICT(member_id) DO UPDATE SET code_hash=EXCLUDED.code_hash,expires_at=EXCLUDED.expires_at,attempts=0,last_sent_at=NOW()",[memberId,otpHash(memberId,code)]);
+      try { await sendMemberOtp(phone,code); }
+      catch(error) { await pool.query("DELETE FROM member_password_otps WHERE member_id=$1",[memberId]); console.error("Member OTP SMS failed:",error.message); return res.status(502).json({error:"Could not send the OTP SMS. Please try again later."}); }
+      res.json({ok:true,message:"A 6-digit OTP has been sent to your registered phone number.",phone:maskPhone(phone)});
+    } catch(error) { console.error("OTP request failed:",error.message); res.status(500).json({error:"Could not request a password reset. Please try again."}); }
+  });
+
+  app.post("/api/member-auth/forgot-password/verify", requireDatabase, async (req,res) => {
+    const memberId=String(req.body.memberId||"").trim(), code=String(req.body.otp||"").trim(), next=String(req.body.newPassword||"");
+    if(!memberId || !/^\\d{6}$/.test(code)) return res.status(400).json({error:"Enter your member ID and the 6-digit OTP."});
+    if(next.length<4 || next.length>200) return res.status(400).json({error:"Your new password must contain at least 4 characters."});
+    try {
+      const result=await pool.query("SELECT code_hash,expires_at,attempts FROM member_password_otps WHERE member_id=$1",[memberId]);
+      if(!result.rowCount) return res.status(400).json({error:"OTP is missing or expired. Request a new code."});
+      const otp=result.rows[0];
+      if(new Date(otp.expires_at).getTime()<Date.now()) { await pool.query("DELETE FROM member_password_otps WHERE member_id=$1",[memberId]); return res.status(400).json({error:"OTP has expired. Request a new code."}); }
+      if(Number(otp.attempts)>=5) { await pool.query("DELETE FROM member_password_otps WHERE member_id=$1",[memberId]); return res.status(429).json({error:"Too many incorrect OTP attempts. Request a new code."}); }
+      if(!safeEqual(otpHash(memberId,code),otp.code_hash)) { await pool.query("UPDATE member_password_otps SET attempts=attempts+1 WHERE member_id=$1",[memberId]); return res.status(401).json({error:"The OTP is incorrect."}); }
+      const updated=await pool.query("UPDATE member_accounts SET password_hash=$2,must_change_password=FALSE,updated_at=NOW() WHERE member_id=$1 AND active=TRUE RETURNING member_id",[memberId,passwordHash(next)]);
+      await pool.query("DELETE FROM member_password_otps WHERE member_id=$1",[memberId]);
+      if(!updated.rowCount) return res.status(404).json({error:"Member account not found or inactive."});
+      res.json({ok:true,message:"Password reset successfully. You can now sign in."});
+    } catch(error) { console.error("OTP verification failed:",error.message); res.status(500).json({error:"Could not reset your password. Please try again."}); }
+  });
+
+  function webAuthnConfig(req) {
+    const origin = process.env.APP_BASE_URL || (req.protocol + "://" + req.get("host"));
+    const url = new URL(origin);
+    return { rpName:"DigiTech Fitness & Wellness Gym", rpID:url.hostname, origin:url.origin };
+  }
+  async function saveChallenge(memberId,purpose,challenge) {
+    await pool.query("INSERT INTO member_auth_challenges(member_id,purpose,challenge,expires_at) VALUES($1,$2,$3,NOW()+INTERVAL '5 minutes') ON CONFLICT(member_id,purpose) DO UPDATE SET challenge=EXCLUDED.challenge,expires_at=EXCLUDED.expires_at",[memberId,purpose,challenge]);
+  }
+  async function takeChallenge(memberId,purpose) {
+    const result=await pool.query("DELETE FROM member_auth_challenges WHERE member_id=$1 AND purpose=$2 AND expires_at>NOW() RETURNING challenge",[memberId,purpose]);
+    return result.rowCount?result.rows[0].challenge:null;
+  }
+  app.post("/api/member-auth/passkey/register-options",requireDatabase,requireMember,async(req,res)=>{
+    try {
+      const cfg=webAuthnConfig(req), account=req.memberAccount;
+      const existing=await pool.query("SELECT credential_id,transports FROM member_passkeys WHERE member_id=$1",[account.member_id]);
+      const options=await generateRegistrationOptions({rpName:cfg.rpName,rpID:cfg.rpID,userName:account.member_id,userDisplayName:account.name,attestationType:"none",authenticatorSelection:{residentKey:"preferred",userVerification:"required"},excludeCredentials:existing.rows.map(x=>({id:x.credential_id,transports:x.transports}))});
+      await saveChallenge(account.member_id,"register",options.challenge);
+      res.json(options);
+    } catch(error){console.error("Passkey registration options failed:",error.message);res.status(500).json({error:"Could not start fingerprint/passkey setup."});}
+  });
+  app.post("/api/member-auth/passkey/register-verify",requireDatabase,requireMember,async(req,res)=>{
+    try {
+      const cfg=webAuthnConfig(req),challenge=await takeChallenge(req.memberAccount.member_id,"register");
+      if(!challenge)return res.status(400).json({error:"Passkey setup expired. Please try again."});
+      const verification=await verifyRegistrationResponse({response:req.body.credential,expectedChallenge:challenge,expectedOrigin:cfg.origin,expectedRPID:cfg.rpID,requireUserVerification:true});
+      if(!verification.verified || !verification.registrationInfo)return res.status(400).json({error:"Fingerprint/passkey verification failed."});
+      const cred=verification.registrationInfo.credential;
+      await pool.query("INSERT INTO member_passkeys(credential_id,member_id,public_key,counter,transports) VALUES($1,$2,$3,$4,$5::jsonb) ON CONFLICT(credential_id) DO NOTHING",[cred.id,req.memberAccount.member_id,Buffer.from(cred.publicKey).toString("base64"),cred.counter,JSON.stringify(cred.transports||[])]);
+      res.json({ok:true,message:"Fingerprint/passkey sign-in has been enabled on this device."});
+    } catch(error){console.error("Passkey registration verify failed:",error.message);res.status(400).json({error:"Could not verify this device. Try again or use your password."});}
+  });
+  app.post("/api/member-auth/passkey/login-options",requireDatabase,async(req,res)=>{
+    const memberId=String(req.body.memberId||"").trim();
+    if(!memberId)return res.status(400).json({error:"Enter your member ID first."});
+    try {
+      const account=await pool.query("SELECT a.active,m.name FROM member_accounts a JOIN members m ON m.member_id=a.member_id WHERE a.member_id=$1",[memberId]);
+      const creds=await pool.query("SELECT credential_id,transports FROM member_passkeys WHERE member_id=$1",[memberId]);
+      if(!account.rowCount || !account.rows[0].active || !creds.rowCount)return res.status(404).json({error:"No passkey is registered for this member on a device."});
+      const cfg=webAuthnConfig(req);
+      const options=await generateAuthenticationOptions({rpID:cfg.rpID,userVerification:"required",allowCredentials:creds.rows.map(x=>({id:x.credential_id,transports:x.transports}))});
+      await saveChallenge(memberId,"authenticate",options.challenge);
+      res.json(options);
+    }catch(error){console.error("Passkey login options failed:",error.message);res.status(500).json({error:"Could not start fingerprint sign-in."});}
+  });
+  app.post("/api/member-auth/passkey/login-verify",requireDatabase,async(req,res)=>{
+    const memberId=String(req.body.memberId||"").trim();
+    try {
+      const cfg=webAuthnConfig(req),challenge=await takeChallenge(memberId,"authenticate");
+      if(!challenge)return res.status(400).json({error:"Fingerprint sign-in expired. Try again."});
+      const saved=await pool.query("SELECT c.credential_id,c.public_key,c.counter,c.transports,a.active,a.must_change_password,m.name FROM member_passkeys c JOIN member_accounts a ON a.member_id=c.member_id JOIN members m ON m.member_id=a.member_id WHERE c.member_id=$1 AND c.credential_id=$2",[memberId,String(req.body.credential&&req.body.credential.id||"")]);
+      if(!saved.rowCount || !saved.rows[0].active)return res.status(401).json({error:"This member device is not authorised."});
+      const row=saved.rows[0];
+      const verification=await verifyAuthenticationResponse({response:req.body.credential,expectedChallenge:challenge,expectedOrigin:cfg.origin,expectedRPID:cfg.rpID,credential:{id:row.credential_id,publicKey:Buffer.from(row.public_key,"base64"),counter:Number(row.counter),transports:row.transports},requireUserVerification:true});
+      if(!verification.verified)return res.status(401).json({error:"Fingerprint/passkey check failed."});
+      await pool.query("UPDATE member_passkeys SET counter=$2 WHERE credential_id=$1",[row.credential_id,verification.authenticationInfo.newCounter]);
+      await pool.query("UPDATE member_accounts SET last_login_at=NOW() WHERE member_id=$1",[memberId]);
+      const token=signMember({memberId,exp:Math.floor(Date.now()/1000)+MEMBER_TTL});
+      res.setHeader("Set-Cookie",MEMBER_COOKIE+"="+encodeURIComponent(token)+"; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age="+MEMBER_TTL);
+      res.json({ok:true,mustChangePassword:row.must_change_password,redirect:"/member.html"});
+    }catch(error){console.error("Passkey login failed:",error.message);res.status(401).json({error:"Could not sign in with this device. Use your password or reset it with OTP."});}
+  });
+
   app.post("/api/member-auth/logout", (req, res) => {
     res.setHeader("Set-Cookie", MEMBER_COOKIE + "=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0");
     res.json({ ok: true });
@@ -134,7 +284,7 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
   app.post("/api/member-auth/change-password", requireDatabase, requireMember, async (req, res) => {
     const current = String(req.body.currentPassword || "");
     const next = String(req.body.newPassword || "");
-    if (next.length < 12 || next.length > 200) return res.status(400).json({ error: "Your new password must contain at least 12 characters." });
+    if (next.length < 4 || next.length > 200) return res.status(400).json({ error: "Your new password must contain at least 4 characters." });
     try {
       const saved = await pool.query("SELECT password_hash FROM member_accounts WHERE member_id=$1", [req.memberAccount.member_id]);
       if (!verifyPassword(current, saved.rows[0].password_hash)) return res.status(401).json({ error: "Current password is incorrect." });
@@ -220,7 +370,7 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
   app.post("/api/admin/member-accounts", requireAdmin, requireDatabase, async (req, res) => {
     const memberId = String(req.body.memberId || "").trim();
     const temporaryPassword = String(req.body.temporaryPassword || "");
-    if (!memberId || temporaryPassword.length < 12 || temporaryPassword.length > 200) return res.status(400).json({ error: "Choose a member and enter a temporary password of at least 12 characters." });
+    if (!memberId || temporaryPassword.length < 4 || temporaryPassword.length > 200) return res.status(400).json({ error: "Choose a member and enter a temporary password of at least 4 characters." });
     try {
       const member = await pool.query("SELECT member_id,name FROM members WHERE member_id=$1", [memberId]);
       if (!member.rowCount) return res.status(404).json({ error: "Member not found. Register the member first." });
@@ -235,7 +385,7 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
 
   app.post("/api/admin/member-accounts/:id/reset-password", requireAdmin, requireDatabase, async (req, res) => {
     const temporaryPassword = String(req.body.temporaryPassword || "");
-    if (temporaryPassword.length < 12 || temporaryPassword.length > 200) return res.status(400).json({ error: "Temporary password must contain at least 12 characters." });
+    if (temporaryPassword.length < 4 || temporaryPassword.length > 200) return res.status(400).json({ error: "Temporary password must contain at least 4 characters." });
     try {
       const result = await pool.query("UPDATE member_accounts SET password_hash=$2,must_change_password=TRUE,active=TRUE,updated_at=NOW() WHERE member_id=$1 RETURNING member_id", [req.params.id, passwordHash(temporaryPassword)]);
       if (!result.rowCount) return res.status(404).json({ error: "Member portal account not found." });
