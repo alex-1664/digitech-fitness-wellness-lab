@@ -526,8 +526,8 @@ app.post("/api/mpesa/callback/:token", async (req,res) => {
     const payment=await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference,plan_at_payment,subscription_month) VALUES($1,$2,$3,'M-Pesa',$4,$5,$6) RETURNING id",[tx.member_id,paidAmount,tx.payment_type,receipt,member.rows[0].plan,tx.subscription_month]);
     if(tx.payment_type==="registration") await client.query("UPDATE members SET registration_fee=registration_fee+$2,updated_at=NOW() WHERE member_id=$1",[tx.member_id]);
     if(tx.payment_type==="membership") {
-      const days=member.rows[0].plan==="Daily"?1:member.rows[0].plan==="Weekly"?7:30;
-      await client.query("UPDATE members SET membership_fee=membership_fee+$2,expires_on=(GREATEST(COALESCE(expires_on,CURRENT_DATE),CURRENT_DATE)+($3::text||' days')::interval)::date,updated_at=NOW() WHERE member_id=$1",[tx.member_id,paidAmount,days]);
+      if(member.rows[0].plan==="Monthly" && tx.subscription_month) await client.query("UPDATE members SET membership_fee=membership_fee+$2,expires_on=(($3||'-01')::date+INTERVAL '1 month - 1 day')::date,updated_at=NOW() WHERE member_id=$1",[tx.member_id,paidAmount,tx.subscription_month]);
+      else {const days=member.rows[0].plan==="Daily"?1:7;await client.query("UPDATE members SET membership_fee=membership_fee+$2,expires_on=(GREATEST(COALESCE(expires_on,CURRENT_DATE),CURRENT_DATE)+($3::text||' days')::interval)::date,updated_at=NOW() WHERE member_id=$1",[tx.member_id,paidAmount,days]);}
     }
     await client.query("UPDATE mpesa_transactions SET status='success',result_code=$2,result_description=$3,mpesa_receipt=$4,payment_id=$5,callback_payload=$6::jsonb,updated_at=NOW() WHERE id=$1",[tx.id,resultCode,String(callback.ResultDesc||"Success").slice(0,500),receipt,payment.rows[0].id,JSON.stringify(req.body)]);
     await client.query("COMMIT");
@@ -564,7 +564,7 @@ app.post("/api/payments", requireAdmin, requireDatabase, async (req,res) => {
     const found=await client.query("SELECT * FROM members WHERE member_id=$1 FOR UPDATE",[memberId]);
     if(!found.rowCount){ await client.query("ROLLBACK"); return res.status(404).json({error:"Member not found."}); }
     const member=found.rows[0];
-    if(paymentType==="membership" && member.plan==="Monthly" && !/^\\d{4}-(0[1-9]|1[0-2])$/.test(subscriptionMonth)){await client.query("ROLLBACK");return res.status(400).json({error:"Select the month this monthly subscription covers."});}
+    if(paymentType==="membership" && member.plan==="Monthly" && !/^\d{4}-(0[1-9]|1[0-2])$/.test(subscriptionMonth)){await client.query("ROLLBACK");return res.status(400).json({error:"Select the month this monthly subscription covers."});}
     const period=paymentType==="membership" && member.plan==="Monthly" ? subscriptionMonth : null;
     const saved=await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference,plan_at_payment,subscription_month) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,member_id AS \"memberId\",amount,payment_type AS \"paymentType\",method,reference,paid_at AS \"paidAt\",plan_at_payment AS \"planAtPayment\",subscription_month AS \"subscriptionMonth\"",[memberId,amount,paymentType,method,reference,member.plan,period]);
     if(paymentType==="registration") await client.query("UPDATE members SET registration_fee=registration_fee+$2,updated_at=NOW() WHERE member_id=$1",[memberId,amount]);
