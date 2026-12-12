@@ -1,6 +1,6 @@
 (() => {
   const $ = id => document.getElementById(id);
-  let members = [], payments = [], attendance = [], brandLogo = "";
+  let members = [], payments = [], attendance = [], brandLogo = "", activeReceiptId = null;
   const money = n => "KSh " + Number(n || 0).toLocaleString("en-KE");
   const dateOnly = value => value ? new Date(value).toLocaleDateString("en-KE") : "—";
   const safe = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -24,7 +24,7 @@
   function showPage(page){
     document.querySelectorAll(".section").forEach(el=>el.classList.toggle("active",el.id==="page-"+page));
     document.querySelectorAll("nav button").forEach(el=>el.classList.toggle("active",el.dataset.page===page));
-    const titles={overview:"Dashboard overview",members:"Member directory",register:"Register a member",payments:"Payments & receipts",attendance:"Attendance register",reports:"Reports"};
+    const titles={overview:"Dashboard overview",members:"Member directory",register:"Register a member",payments:"Payments",receipts:"Receipts management centre",attendance:"Attendance register",reports:"Reports"};
     $("pageTitle").textContent=titles[page]||"Dashboard";
     if(page==="register") $("mName").focus();
   }
@@ -71,13 +71,49 @@
     const opts='<option value="">Select member</option>'+members.map(m=>'<option value="'+safe(m.id)+'">'+safe(m.name)+' — '+safe(m.id)+'</option>').join("");
     $("pMember").innerHTML=opts;$("aMember").innerHTML=opts;
   }
+  function renderReceipts(){
+    const q=($("receiptSearch")?.value||"").trim().toLowerCase(),type=$("receiptTypeFilter")?.value||"",mode=$("receiptModeFilter")?.value||"";
+    const rows=payments.filter(p=>(!type||p.paymentType===type)&&(!mode||p.method===mode)&&[p.name,p.receiptName,p.memberId,"DG-"+String(p.id).padStart(6,"0")].some(v=>String(v||"").toLowerCase().includes(q)));
+    $("receiptsBody").innerHTML=rows.map(p=>'<tr><td><b>DG-'+String(p.id).padStart(6,"0")+'</b></td><td>'+dateOnly(p.paidAt)+'</td><td>'+safe(p.receiptName||p.name)+'</td><td>'+safe(p.description||receiptDescription(p))+'</td><td>'+safe(p.method)+'</td><td>'+money(p.amount)+'</td><td><div class="actions"><button class="primary open-receipt" data-id="'+safe(p.id)+'">Preview / Edit</button><button class="secondary quick-receipt" data-id="'+safe(p.id)+'">Download</button></div></td></tr>').join("")||'<tr><td colspan="7" class="empty">No matching receipts found.</td></tr>';
+    $("receiptsBody").querySelectorAll(".open-receipt").forEach(b=>b.addEventListener("click",()=>openReceiptEditor(b.dataset.id)));
+    $("receiptsBody").querySelectorAll(".quick-receipt").forEach(b=>b.addEventListener("click",()=>openReceiptEditor(b.dataset.id,true)));
+  }
   function renderPayments(){
     $("paymentTotal").textContent=money(payments.reduce((n,p)=>n+Number(p.amount||0),0));
     $("paymentCount").textContent=payments.length+" transactions";
     $("paymentsBody").innerHTML=payments.map(p=>'<tr><td>'+dateOnly(p.paidAt)+'</td><td>'+safe(p.name)+'</td><td>'+safe(p.paymentType==="membership"?"Session Charges":p.paymentType)+'</td><td>'+(p.periodStartDate&&p.periodEndDate?dateOnly(p.periodStartDate)+" – "+dateOnly(p.periodEndDate):safe(p.subscriptionMonth||"—"))+'</td><td>'+safe(p.method)+'</td><td>'+money(p.amount)+'</td><td>'+safe(p.reference||"—")+'</td><td><button class="secondary download-receipt" data-id="'+safe(p.id)+'">Download</button> <button class="secondary edit-payment" data-id="'+safe(p.id)+'">Edit</button></td></tr>').join("")||'<tr><td colspan="8" class="empty">No payments recorded yet.</td></tr>';
+    renderReceipts();
     $("paymentsBody").querySelectorAll(".edit-payment").forEach(b=>b.addEventListener("click",()=>editPayment(b.dataset.id)));
     $("paymentsBody").querySelectorAll(".download-receipt").forEach(b=>b.addEventListener("click",()=>{const p=payments.find(x=>String(x.id)===b.dataset.id);if(p)downloadReceipt(p);}));
   }
+  function openReceiptEditor(id,downloadAfter=false){
+    const p=payments.find(x=>String(x.id)===String(id));if(!p)return;
+    activeReceiptId=String(p.id);$("rNumber").value="DG-"+String(p.id).padStart(6,"0");
+    $("rDate").value=String(p.paidAt||"").slice(0,10);$("rName").value=p.receiptName||p.name||"";
+    $("rMethod").value=/m-?pesa/i.test(p.method)?"M-Pesa":/paybill/i.test(p.method)?"Paybill":"Cash";
+    $("rAmount").value=Number(p.amount||0).toFixed(2);$("rDescription").value=p.description||receiptDescription(p);
+    $("receiptEditStatus").textContent="The paid-stamp date is automatic and uses the current Kenya date.";
+    $("receiptModal").classList.remove("hidden");
+    if(downloadAfter)$("downloadEditedReceipt").focus();
+  }
+  async function saveReceiptDetails(){
+    const p=payments.find(x=>String(x.id)===activeReceiptId);if(!p)return false;
+    const receiptName=$("rName").value.trim(),description=$("rDescription").value.trim(),paidAt=$("rDate").value,method=$("rMethod").value;
+    if(!receiptName||!description||!paidAt){toast("Complete the customer name, payment date and description.");return false;}
+    try{
+      await api("/api/payments/"+encodeURIComponent(activeReceiptId)+"/receipt",{method:"PUT",body:JSON.stringify({receiptName,description})});
+      await api("/api/payments/"+encodeURIComponent(activeReceiptId),{method:"PUT",body:JSON.stringify({amount:Number(p.amount),paymentType:p.paymentType,method,reference:p.reference||"",paidAt,periodStartDate:p.periodStartDate||"",periodEndDate:p.periodEndDate||""})});
+      p.receiptName=receiptName;p.description=description;p.method=method;p.paidAt=paidAt;
+      renderPayments();$("receiptEditStatus").textContent="Saved. The updated receipt is ready.";toast("Receipt details saved.");return true;
+    }catch(err){toast(err.message);return false;}
+  }
+  $("closeReceipt").addEventListener("click",()=>$("receiptModal").classList.add("hidden"));
+  $("saveReceipt").addEventListener("click",saveReceiptDetails);
+  $("downloadEditedReceipt").addEventListener("click",async()=>{
+    const saved=await saveReceiptDetails();if(!saved)return;
+    const p=payments.find(x=>String(x.id)===activeReceiptId);if(p)await downloadReceipt(p);
+  });
+  ["receiptSearch","receiptTypeFilter","receiptModeFilter"].forEach(id=>$(id).addEventListener(id==="receiptSearch"?"input":"change",renderReceipts));
   function renderAttendance(){
     const todayKey=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});
     const todayRows=attendance.filter(a=>new Date(a.checkIn).toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"})===todayKey);
@@ -115,10 +151,10 @@
     // Dynamic fields are positioned over the matching blank lines in the supplied A6 artwork.
     text("DG-"+String(p.id).padStart(6,"0"),22,53,7,"left","bold");
     text(fmtDate(p.paidAt),78,53,7,"left","bold");
-    text(p.name||"—",26,60,7,"left","bold",73);
+    text(p.receiptName||p.name||"—",26,60,7,"left","bold",73);
     const check=(x,selected)=>{doc.setDrawColor(20,65,45);doc.setLineWidth(.55);doc.rect(x,65.2,3.0,3.0);if(selected){doc.setDrawColor(239,91,28);doc.setLineWidth(.8);doc.line(x+.45,66.6,x+1.2,67.7);doc.line(x+1.2,67.7,x+2.6,65.7);}};
     check(27,/^cash$/i.test(method));check(38,/m-?pesa/i.test(method));check(52,/paybill/i.test(method));
-    const description=p.description||(p.paymentType==="registration"?"Gym registration fee":p.paymentType==="membership"&&p.subscriptionMonth?"Gym subscription for "+new Date(p.subscriptionMonth+"-01T00:00:00").toLocaleDateString("en-KE",{month:"long",year:"numeric"}):"Gym subscription");
+    const description=p.description||receiptDescription(p);
     text("1",13.3,78.4,7,"center","bold");
     text(doc.splitTextToSize(description,53).slice(0,3),22,78.4,6.5,"left","normal",54);
     text(amount.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2}),96,78.4,6.5,"right","bold");
@@ -134,7 +170,7 @@
   async function refresh(){
     const results=await Promise.all([api("/api/members"),api("/api/payments"),api("/api/attendance")]);
     members=results[0];payments=results[1];attendance=results[2];
-    renderOverview();renderMembers();populateMemberSelects();renderPayments();renderAttendance();
+    renderOverview();renderMembers();populateMemberSelects();renderPayments();renderReceipts();renderAttendance();
   }
   document.querySelectorAll('input[name="paymentMode"]').forEach(r=>r.addEventListener("change",()=>{if(r.checked) $("pMethod").value=r.value;}));
   $("memberSearch").addEventListener("input",renderMembers);
