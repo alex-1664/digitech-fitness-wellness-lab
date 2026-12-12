@@ -88,26 +88,40 @@
     const visible=members.filter(m=>[m.name,m.id].some(v=>String(v||"").toLowerCase().includes(q)));
     $("attendanceChecklistBody").innerHTML=visible.map(m=>'<tr><td><input type="checkbox" class="attendance-pick" value="'+safe(m.id)+'" '+(present.has(m.id)?'disabled':'')+'></td><td>'+safe(m.name)+'</td><td>'+safe(m.id)+'</td><td>'+safe(m.plan)+'</td><td>'+(present.has(m.id)?'<span class="badge">Present</span>':'<span class="badge warn">Not marked</span>')+'</td></tr>').join("")||'<tr><td colspan="5" class="empty">No matching members.</td></tr>';
   }
+  function amountInWords(value){
+    const n=Math.round(Number(value||0)*100)/100, whole=Math.floor(n), cents=Math.round((n-whole)*100);
+    const ones=["Zero","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"], tens=["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];
+    function part(v){let a=[];if(v>=100){a.push(ones[Math.floor(v/100)]+" Hundred");v%=100;}if(v>=20){a.push(tens[Math.floor(v/10)]+(v%10?" "+ones[v%10]:""));}else if(v>0)a.push(ones[v]);return a.join(" ");}
+    function words(v){if(!v)return "Zero";let a=[];for(const [size,label] of [[1000000000,"Billion"],[1000000,"Million"],[1000,"Thousand"],[1,""]])if(v>=size){const q=Math.floor(v/size);a.push(part(q)+(label?" "+label:""));v%=size;}return a.join(" ");}
+    return "Kenya Shillings "+words(whole)+(cents?" and "+words(cents)+" Cents":"")+" Only";
+  }
+  function receiptDescription(p){
+    if(p.description)return String(p.description);
+    if(p.paymentType==="registration")return "Gym registration fee";
+    if(p.paymentType==="membership"&&p.subscriptionMonth){const d=new Date(p.subscriptionMonth+"-01T00:00:00");return "Gym subscription for the month of "+d.toLocaleDateString("en-KE",{month:"long",year:"numeric"});}
+    if(p.paymentType==="membership"&&p.periodStartDate&&p.periodEndDate)return "Gym subscription from "+dateOnly(p.periodStartDate)+" to "+dateOnly(p.periodEndDate);
+    return p.paymentType==="membership"?"Gym subscription":"Other gym payment";
+  }
   async function downloadReceipt(p){
     if(!window.jspdf||!window.jspdf.jsPDF){toast("Receipt PDF tool is still loading. Refresh and try again.");return;}
-    const {jsPDF}=window.jspdf,doc=new jsPDF({unit:"mm",format:"a5"});
-    const orange=[244,119,33],ink=[32,39,53],muted=[105,115,134],line=[229,232,238];
-    doc.setFillColor(...ink);doc.rect(0,0,148,43,"F");
-    if(brandLogo){try{let logo=brandLogo,format=logo.startsWith("data:image/jpeg")?"JPEG":"PNG";if(logo.startsWith("data:image/webp")){const img=new Image();img.src=logo;await new Promise((ok,fail)=>{img.onload=ok;img.onerror=fail;});const canvas=document.createElement("canvas");canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;canvas.getContext("2d").drawImage(img,0,0);logo=canvas.toDataURL("image/png");format="PNG";}doc.addImage(logo,format,9,8,25,25);}catch(e){}}
-    doc.setTextColor(255,255,255);doc.setFont("helvetica","bold");doc.setFontSize(15);doc.text("DigiTech Fitness & Wellness Gym",brandLogo?39:10,15);
-    doc.setFont("helvetica","normal");doc.setFontSize(9);doc.text("Where Sweat Writes Success — Grind. Grow. Glow.",brandLogo?39:10,22);
-    doc.setTextColor(...orange);doc.setFont("helvetica","bold");doc.setFontSize(11);doc.text("OFFICIAL PAYMENT RECEIPT",10,54);
-    doc.setTextColor(...muted);doc.setFont("helvetica","normal");doc.setFontSize(8);doc.text("Receipt No: DG-"+String(p.id).padStart(6,"0"),138,54,{align:"right"});
-    doc.setDrawColor(...line);doc.line(10,59,138,59);
-    const rows=[["Member name",p.name||"—"],["Member ID",p.memberId||"—"],["Phone",p.phone||"—"],["Payment date",p.paidAt?new Date(p.paidAt).toLocaleString("en-KE",{timeZone:"Africa/Nairobi"}):"—"],["Payment for",p.paymentType==="membership"?"Session Charges":String(p.paymentType||"").toUpperCase()],["Membership plan",p.planAtPayment||"—"],["Period covered",p.periodStartDate&&p.periodEndDate?(dateOnly(p.periodStartDate)+" – "+dateOnly(p.periodEndDate)):p.subscriptionMonth?new Date(p.subscriptionMonth+"-01T00:00:00").toLocaleDateString("en-KE",{month:"long",year:"numeric"}):"Not specified"],["Payment method",p.method||"—"],["Transaction reference",p.reference||"—"]];
-    let y=69;doc.setFontSize(9);
-    rows.forEach((row,i)=>{doc.setTextColor(...muted);doc.setFont("helvetica","normal");doc.text(row[0],12,y);doc.setTextColor(...ink);doc.setFont("helvetica","bold");doc.text(String(row[1]),136,y,{align:"right",maxWidth:88});y+=10;if(i<rows.length-1){doc.setDrawColor(...line);doc.line(12,y-5,136,y-5);}});
-    doc.setFillColor(255,246,238);doc.roundedRect(10,y+1,128,20,3,3,"F");
-    doc.setTextColor(...muted);doc.setFont("helvetica","bold");doc.setFontSize(9);doc.text("AMOUNT PAID",16,y+9);
-    doc.setTextColor(...orange);doc.setFontSize(17);doc.text(money(p.amount),132,y+15,{align:"right"});
-    doc.setTextColor(...ink);doc.setFont("helvetica","bold");doc.setFontSize(10);doc.text("Welcome to DigiTech Fitness & Wellness Gym",74,196,{align:"center"});
-    doc.setTextColor(...muted);doc.setFont("helvetica","normal");doc.setFontSize(8);doc.text("Thank you for choosing us. Keep moving. Keep growing.",74,202,{align:"center"});
-    doc.save("DigiTech-Receipt-"+String(p.id)+".pdf");
+    const {jsPDF}=window.jspdf,doc=new jsPDF({unit:"mm",format:"a5"}),orange=[244,119,33],ink=[32,39,53],muted=[105,115,134],line=[229,232,238];
+    const kenyaDate=v=>v?new Date(v).toLocaleDateString("en-KE",{timeZone:"Africa/Nairobi",day:"2-digit",month:"long",year:"numeric"}):"—";
+    const method=String(p.method||"Cash"),stampDate=kenyaDate(new Date());
+    doc.setFillColor(...ink);doc.rect(0,0,148,40,"F");
+    if(brandLogo){try{let logo=brandLogo,fmt=logo.startsWith("data:image/jpeg")?"JPEG":"PNG";if(logo.startsWith("data:image/webp")){const im=new Image();im.src=logo;await new Promise((ok,no)=>{im.onload=ok;im.onerror=no;});const c=document.createElement("canvas");c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext("2d").drawImage(im,0,0);logo=c.toDataURL("image/png");fmt="PNG";}doc.addImage(logo,fmt,9,7,25,25);}catch(e){}}
+    doc.setTextColor(255,255,255);doc.setFont("helvetica","bold");doc.setFontSize(14);doc.text("DigiTech Fitness & Wellness Gym",brandLogo?39:10,15);
+    doc.setFont("helvetica","normal");doc.setFontSize(8.5);doc.text("Where Sweat Writes Success — Grind. Grow. Glow.",brandLogo?39:10,22);doc.setFontSize(8);doc.text("Ishiara Branch · Embu County, Kenya",brandLogo?39:10,29);
+    doc.setTextColor(...orange);doc.setFont("helvetica","bold");doc.setFontSize(11);doc.text("OFFICIAL PAYMENT RECEIPT",10,49);
+    doc.setTextColor(...muted);doc.setFont("helvetica","normal");doc.setFontSize(8);doc.text("Receipt No: DG-"+String(p.id).padStart(6,"0"),138,49,{align:"right"});doc.line(10,54,138,54);
+    const rows=[["Customer name",p.name||"—"],["Member ID",p.memberId||"—"],["Phone number",p.phone||"—"],["Payment date",kenyaDate(p.paidAt)],["Description",receiptDescription(p)]];
+    let y=64;rows.forEach((r,i)=>{doc.setTextColor(...muted);doc.setFont("helvetica","normal");doc.setFontSize(8.5);doc.text(r[0],12,y);doc.setTextColor(...ink);doc.setFont("helvetica","bold");doc.text(String(r[1]),136,y,{align:"right",maxWidth:91});y+=10;if(i<rows.length-1){doc.setDrawColor(...line);doc.line(12,y-5,136,y-5);}});
+    y+=2;doc.setTextColor(...muted);doc.setFont("helvetica","bold");doc.setFontSize(8.5);doc.text("PAYMENT MODE",12,y+3);
+    let x=54;for(const label of ["Cash","M-Pesa","Paybill"]){doc.setDrawColor(...ink);doc.rect(x,y,4,4);const selected=label==="Cash"?/^cash$/i.test(method):label==="M-Pesa"?/m-?pesa/i.test(method):/paybill/i.test(method);if(selected){doc.setDrawColor(...orange);doc.setLineWidth(.8);doc.line(x+.6,y+2,x+1.7,y+3.3);doc.line(x+1.7,y+3.3,x+3.5,y+.6);}doc.setTextColor(...ink);doc.setFont("helvetica","normal");doc.setFontSize(8);doc.text(label,x+5.5,y+3.2);x+=29;}
+    doc.setFillColor(255,246,238);doc.roundedRect(10,y+11,128,34,3,3,"F");doc.setTextColor(...muted);doc.setFont("helvetica","bold");doc.setFontSize(8.5);doc.text("AMOUNT PAID",15,y+20);
+    doc.setTextColor(...orange);doc.setFontSize(16);doc.text(money(p.amount),133,y+21,{align:"right"});doc.setTextColor(...ink);doc.setFont("helvetica","normal");doc.setFontSize(8);doc.text(amountInWords(p.amount),15,y+30,{maxWidth:118});
+    const sy=y+51;doc.setDrawColor(...orange);doc.setLineWidth(.7);doc.roundedRect(49,sy,50,17,2,2);doc.setTextColor(...orange);doc.setFont("helvetica","bold");doc.setFontSize(10);doc.text("PAID",74,sy+7,{align:"center"});doc.setFont("helvetica","normal");doc.setFontSize(7);doc.text(stampDate,74,sy+12,{align:"center"});
+    doc.setTextColor(...ink);doc.setFont("helvetica","bold");doc.setFontSize(9);doc.text("Welcome to DigiTech Fitness & Wellness Gym",74,202,{align:"center"});doc.setTextColor(...muted);doc.setFont("helvetica","normal");doc.setFontSize(7.5);doc.text("Thank you for choosing us. Keep moving. Keep growing.",74,207,{align:"center"});
+    doc.save("DigiTech-Receipt-DG-"+String(p.id).padStart(6,"0")+".pdf");
   }
   async function loadReceiptBranding(){try{const r=await fetch("/api/site-settings");if(r.ok){const s=await r.json();brandLogo=s.logo||"";}}catch(e){}}
   async function refresh(){
@@ -115,6 +129,7 @@
     members=results[0];payments=results[1];attendance=results[2];
     renderOverview();renderMembers();populateMemberSelects();renderPayments();renderAttendance();
   }
+  document.querySelectorAll('input[name="paymentMode"]').forEach(r=>r.addEventListener("change",()=>{if(r.checked) $("pMethod").value=r.value;}));
   $("memberSearch").addEventListener("input",renderMembers);
   $("statusFilter").addEventListener("change",renderMembers);
   wireExclusivePair("mMedicalConditionStatus",value=>{if(value==="No"){setCheckedValues("mMedicalConditions",[]);$("mMedicalConditionDetails").value="";}});
