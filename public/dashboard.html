@@ -42,6 +42,7 @@ button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange)
 <button data-page="members">♙ &nbsp; Members</button>
 <button data-page="register">＋ &nbsp; New registration</button>
 <button data-page="payments">KSh &nbsp; Payments</button>
+<button data-page="receipts">🧾 &nbsp; Receipts centre</button>
 <button data-page="attendance">◷ &nbsp; Attendance</button>
 <button data-page="reports">▤ &nbsp; Reports</button>
 <a href="/finance.html" style="display:block;color:#dbe0e8;text-decoration:none;padding:12px;border-radius:9px;font-size:14px">💰 &nbsp; Finance & Expenses</a>
@@ -122,6 +123,13 @@ button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange)
 </div>
 <div class="panel"><h2>Recent payments</h2><div class="table-wrap"><table><thead><tr><th>Date</th><th>Member</th><th>Type</th><th>Period covered</th><th>Method</th><th>Amount</th><th>Reference</th><th>Receipt</th><th>Action</th></tr></thead><tbody id="paymentsBody"></tbody></table></div></div>
 </section>
+<section class="section" id="page-receipts">
+<div class="panel"><h2>Receipts management centre</h2>
+<p class="sub">Find any recorded payment, edit the printed customer name or description, preview the A6 layout, then download the PDF.</p>
+<div class="toolbar"><input id="receiptSearch" placeholder="Search customer, member ID or receipt number">
+<select id="receiptTypeFilter"><option value="">All receipt types</option><option value="registration">Registration</option><option value="membership">Gym subscription</option><option value="other">Other</option></select>
+<select id="receiptModeFilter"><option value="">All payment modes</option><option>Cash</option><option>M-Pesa</option><option>Paybill</option></select></div>
+<div class="table-wrap"><table><thead><tr><th>Receipt No.</th><th>Payment date</th><th>Customer</th><th>Description</th><th>Mode</th><th>Amount</th><th>Actions</th></tr></thead><tbody id="receiptsBody"></tbody></table></div></div></section>
 <section class="section" id="page-attendance">
 <div class="grid2">
 <div class="panel"><h2>QR attendance scanner</h2><p class="sub">Print one permanent QR code for the gym entrance. Members scan it with WhatsApp camera, their phone camera, or any QR scanner, then verify using their member ID and registered phone.<div class="notice">This QR code stays the same when new members join. New registrations are automatically recognised by the live member database.</div><div class="actions"><a class="primary" href="/attendance-qr.html" target="_blank" rel="noopener">Generate / print permanent QR</a></div><hr style="border:0;border-top:1px solid var(--line);margin:16px 0"><h2>Admin camera scanner (optional)</h2><p class="sub">You can still scan existing individual member QR cards using the admin camera.</p></p><div id="attendanceQrReader" style="width:100%;max-width:440px;margin:12px auto"></div><div class="actions"><button class="primary" id="startAttendanceScanner" type="button">Start camera scanner</button><button class="secondary" id="stopAttendanceScanner" type="button">Stop scanner</button><a class="secondary" href="/qr-cards.html" target="_blank" rel="noopener">Print member QR cards</a></div><p class="sub" id="qrScanStatus">Camera access requires HTTPS and permission.</p></div>
@@ -166,6 +174,18 @@ button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange)
 <label class="choice"><input type="checkbox" name="eFitnessGoals" value="Glutes strength/Toning"> Glutes strength/Toning</label>
 </div></fieldset>
 <div class="field full"><button class="primary" type="submit">Update member</button></div></form></div></div>
+<div class="modal hidden" id="receiptModal"><div class="modal-box">
+<div class="modal-head"><h2>Preview & edit receipt</h2><button class="secondary" id="closeReceipt">Close</button></div>
+<div class="notice">Edit the details printed on the customer's A6 receipt. Saving updates the receipt only, not the member's profile.</div>
+<div class="form-grid"><div class="field"><label>Receipt number (automatic)</label><input id="rNumber" readonly></div>
+<div class="field"><label>Payment date</label><input id="rDate" type="date" required></div>
+<div class="field full"><label>Customer name on receipt</label><input id="rName" maxlength="120" required></div>
+<div class="field"><label>Payment mode</label><select id="rMethod"><option>Cash</option><option>M-Pesa</option><option>Paybill</option></select></div>
+<div class="field"><label>Amount (KSh)</label><input id="rAmount" readonly></div>
+<div class="field full"><label>Description / subscription period</label><textarea id="rDescription" maxlength="180" required></textarea></div></div>
+<div class="actions" style="margin-top:16px"><button class="primary" id="saveReceipt">Save receipt details</button><button class="secondary" id="downloadEditedReceipt">Save & download A6 PDF</button></div>
+<p class="sub" id="receiptEditStatus">The paid-stamp date updates automatically to the current Kenya date.</p>
+</div></div>
 <div id="toast"></div>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
