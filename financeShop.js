@@ -12,6 +12,8 @@ function safeText(value,max=160) { return String(value||"").trim().slice(0,max);
 
 async function initializeFinanceShop(pool) {
   await pool.query("ALTER TABLE payments ADD COLUMN IF NOT EXISTS plan_at_payment TEXT");
+  await pool.query("ALTER TABLE payments ADD COLUMN IF NOT EXISTS subscription_month TEXT");
+  await pool.query("ALTER TABLE mpesa_transactions ADD COLUMN IF NOT EXISTS subscription_month TEXT");
   await pool.query("UPDATE payments p SET plan_at_payment=m.plan FROM members m WHERE p.member_id=m.member_id AND p.payment_type='membership' AND p.plan_at_payment IS NULL");
   await pool.query(`
     CREATE TABLE IF NOT EXISTS gym_expenses (
