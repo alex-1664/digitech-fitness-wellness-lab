@@ -23,6 +23,14 @@ button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange)
 #toast{position:fixed;bottom:18px;right:18px;background:#202735;color:white;padding:13px 17px;border-radius:9px;display:none;max-width:90vw;z-index:8}
 @media(max-width:900px){.app{grid-template-columns:1fr}.side{padding:14px}.brand{font-size:16px}nav{display:flex;overflow:auto}nav button{white-space:nowrap;padding:10px}.side-foot{display:none}main{padding:16px}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.top{align-items:flex-start;flex-direction:column}.top h1{font-size:22px}.grid2,.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}.cards{gap:9px}.card{padding:13px}.metric{font-size:21px}}
+.health-box{border:1px solid var(--line);border-radius:10px;padding:14px;margin:4px 0;background:#fff}
+.health-box legend{font-weight:800;color:var(--ink);padding:0 6px;font-size:14px}
+.health-note{font-size:12px;color:var(--muted);margin:2px 0 10px}
+.check-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.choice{display:flex!important;align-items:center;gap:9px!important;padding:9px 10px;margin:0!important;border:1px solid var(--line);border-radius:8px;color:var(--ink)!important;font-size:13px!important;background:#fff;min-height:40px}
+.choice input{width:18px;height:18px;margin:0;accent-color:var(--orange);flex:0 0 auto}
+.field textarea{padding:11px;border:1px solid var(--line);border-radius:8px;width:100%;font-size:14px;font-family:Arial,sans-serif;min-height:74px;resize:vertical}
+@media(max-width:560px){.check-grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -69,6 +77,34 @@ button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange)
 <div class="field"><label>Membership plan</label><select id="mPlan"><option value="Daily">Daily — KSh 100</option><option value="Weekly">Weekly — KSh 600</option><option value="Monthly">Monthly — KSh 2,000</option></select></div>
 <div class="field"><label>Registration fee paid (KSh)</label><input id="mRegFee" type="number" min="0" value="400"></div><div class="field"><label>Membership start date</label><input id="mMembershipStartDate" type="date" required></div>
 <div class="field"><label>Membership fee paid (KSh)</label><input id="mMembershipFee" type="number" min="0" value="100"></div><div class="field hidden" id="mMonthWrap"><label>Monthly subscription paid for</label><input id="mSubscriptionMonth" type="month"></div>
+
+<fieldset class="field full health-box"><legend>Health information (VERY IMPORTANT)</legend>
+<p class="health-note">This information is private and helps the gym understand any exercise-related precautions.</p>
+<div class="field"><label>Do you have any medical condition?</label><div class="check-grid">
+<label class="choice"><input type="checkbox" name="mMedicalConditionStatus" value="Yes"> Yes</label>
+<label class="choice"><input type="checkbox" name="mMedicalConditionStatus" value="No"> No</label></div></div>
+<div class="field" style="margin-top:12px"><label>Medical condition(s) — tick all that apply (optional)</label><div class="check-grid">
+<label class="choice"><input type="checkbox" name="mMedicalConditions" value="High blood pressure"> High blood pressure</label>
+<label class="choice"><input type="checkbox" name="mMedicalConditions" value="Diabetes"> Diabetes</label>
+<label class="choice"><input type="checkbox" name="mMedicalConditions" value="Depression"> Depression</label>
+<label class="choice"><input type="checkbox" name="mMedicalConditions" value="Asthma"> Asthma</label>
+<label class="choice"><input type="checkbox" name="mMedicalConditions" value="Other"> Other</label></div></div>
+<div class="field" style="margin-top:12px"><label>Specify condition(s), if any (optional)</label><textarea id="mMedicalConditionDetails" maxlength="1500" placeholder="Write the condition(s) here..."></textarea></div>
+<div class="field" style="margin-top:12px"><label>Are you currently on medication?</label><div class="check-grid">
+<label class="choice"><input type="checkbox" name="mMedicationStatus" value="Yes"> Yes</label>
+<label class="choice"><input type="checkbox" name="mMedicationStatus" value="No"> No</label></div></div>
+<div class="field" style="margin-top:12px"><label>Any injuries or physical limitations? (optional)</label><textarea id="mInjuries" maxlength="1500" placeholder="Describe any injuries or physical limitations..."></textarea></div>
+</fieldset>
+<fieldset class="field full health-box"><legend>Fitness goals</legend>
+<p class="health-note">Why are you joining? Tick all that apply.</p><div class="check-grid">
+<label class="choice"><input type="checkbox" name="mFitnessGoals" value="Weight loss"> Weight loss</label>
+<label class="choice"><input type="checkbox" name="mFitnessGoals" value="Muscle Building"> Muscle Building</label>
+<label class="choice"><input type="checkbox" name="mFitnessGoals" value="Tummy trimming"> Tummy trimming</label>
+<label class="choice"><input type="checkbox" name="mFitnessGoals" value="General Fitness"> General Fitness</label>
+<label class="choice"><input type="checkbox" name="mFitnessGoals" value="Stress Relief"> Stress Relief</label>
+<label class="choice"><input type="checkbox" name="mFitnessGoals" value="Medical/Health Reasons"> Medical/Health Reasons</label>
+<label class="choice"><input type="checkbox" name="mFitnessGoals" value="Glutes strength/Toning"> Glutes strength/Toning</label>
+</div></fieldset>
 <div class="field full actions"><button class="primary" type="submit" id="saveMemberBtn">Save member</button><button class="secondary" type="reset">Clear form</button></div>
 </form><p class="sub" id="registrationStatus"></p></div>
 </section>
@@ -99,9 +135,38 @@ button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange)
 <div class="panel"><h2>Member and fee report</h2><button class="secondary" id="exportMembers">Export members CSV</button> <button class="secondary" id="exportPayments">Export payments CSV</button><p class="sub">Member fee totals reflect the fee amounts stored on each member record. The payment ledger tracks transactions entered from the Payments page after this upgrade.</p></div>
 </section>
 </main></div>
-<div class="modal hidden" id="editModal"><div class="modal-box"><div class="modal-head"><h2>Edit member</h2><button class="secondary" id="closeEdit">Close</button></div><form id="editForm" class="form-grid"><input type="hidden" id="eId"><div class="field"><label>Name</label><input id="eName" required></div><div class="field"><label>Phone</label><input id="ePhone" required></div><div class="field"><label>Gender</label><select id="eGender" required><option value="">Select gender</option><option value="Male">Male</option><option value="Female">Female</option></select></div><div class="field"><label>Emergency name</label><input id="eEmergencyName" required></div><div class="field"><label>Emergency phone</label><input id="eEmergencyPhone" required></div><div class="field"><label>Weight kg</label><input id="eWeight" type="number" step="0.1" required></div><div class="field"><label>Plan</label><select id="ePlan"><option>Daily</option><option>Weekly</option><option>Monthly</option></select></div><div class="field"><label>Registration fee</label><input id="eRegFee" type="number" min="0"></div><div class="field"><label>Membership start date</label><input id="eMembershipStartDate" type="date" required></div><div class="field"><label>Membership fee</label><input id="eMembershipFee" type="number" min="0"></div><div class="field full"><button class="primary" type="submit">Update member</button></div></form></div></div>
+<div class="modal hidden" id="editModal"><div class="modal-box"><div class="modal-head"><h2>Edit member</h2><button class="secondary" id="closeEdit">Close</button></div><form id="editForm" class="form-grid"><input type="hidden" id="eId"><div class="field"><label>Name</label><input id="eName" required></div><div class="field"><label>Phone</label><input id="ePhone" required></div><div class="field"><label>Gender</label><select id="eGender" required><option value="">Select gender</option><option value="Male">Male</option><option value="Female">Female</option></select></div><div class="field"><label>Emergency name</label><input id="eEmergencyName" required></div><div class="field"><label>Emergency phone</label><input id="eEmergencyPhone" required></div><div class="field"><label>Weight kg</label><input id="eWeight" type="number" step="0.1" required></div><div class="field"><label>Plan</label><select id="ePlan"><option>Daily</option><option>Weekly</option><option>Monthly</option></select></div><div class="field"><label>Registration fee</label><input id="eRegFee" type="number" min="0"></div><div class="field"><label>Membership start date</label><input id="eMembershipStartDate" type="date" required></div><div class="field"><label>Membership fee</label><input id="eMembershipFee" type="number" min="0"></div>
+
+<fieldset class="field full health-box"><legend>Health information (VERY IMPORTANT)</legend>
+<p class="health-note">Blank means not yet recorded. Only enter answers provided by the member.</p>
+<div class="field"><label>Do you have any medical condition?</label><div class="check-grid">
+<label class="choice"><input type="checkbox" name="eMedicalConditionStatus" value="Yes"> Yes</label>
+<label class="choice"><input type="checkbox" name="eMedicalConditionStatus" value="No"> No</label></div></div>
+<div class="field" style="margin-top:12px"><label>Medical condition(s) — tick all that apply (optional)</label><div class="check-grid">
+<label class="choice"><input type="checkbox" name="eMedicalConditions" value="High blood pressure"> High blood pressure</label>
+<label class="choice"><input type="checkbox" name="eMedicalConditions" value="Diabetes"> Diabetes</label>
+<label class="choice"><input type="checkbox" name="eMedicalConditions" value="Depression"> Depression</label>
+<label class="choice"><input type="checkbox" name="eMedicalConditions" value="Asthma"> Asthma</label>
+<label class="choice"><input type="checkbox" name="eMedicalConditions" value="Other"> Other</label></div></div>
+<div class="field" style="margin-top:12px"><label>Specify condition(s), if any (optional)</label><textarea id="eMedicalConditionDetails" maxlength="1500" placeholder="Write the condition(s) here..."></textarea></div>
+<div class="field" style="margin-top:12px"><label>Are you currently on medication?</label><div class="check-grid">
+<label class="choice"><input type="checkbox" name="eMedicationStatus" value="Yes"> Yes</label>
+<label class="choice"><input type="checkbox" name="eMedicationStatus" value="No"> No</label></div></div>
+<div class="field" style="margin-top:12px"><label>Any injuries or physical limitations? (optional)</label><textarea id="eInjuries" maxlength="1500" placeholder="Describe any injuries or physical limitations..."></textarea></div>
+</fieldset>
+<fieldset class="field full health-box"><legend>Fitness goals</legend>
+<p class="health-note">Tick all that apply.</p><div class="check-grid">
+<label class="choice"><input type="checkbox" name="eFitnessGoals" value="Weight loss"> Weight loss</label>
+<label class="choice"><input type="checkbox" name="eFitnessGoals" value="Muscle Building"> Muscle Building</label>
+<label class="choice"><input type="checkbox" name="eFitnessGoals" value="Tummy trimming"> Tummy trimming</label>
+<label class="choice"><input type="checkbox" name="eFitnessGoals" value="General Fitness"> General Fitness</label>
+<label class="choice"><input type="checkbox" name="eFitnessGoals" value="Stress Relief"> Stress Relief</label>
+<label class="choice"><input type="checkbox" name="eFitnessGoals" value="Medical/Health Reasons"> Medical/Health Reasons</label>
+<label class="choice"><input type="checkbox" name="eFitnessGoals" value="Glutes strength/Toning"> Glutes strength/Toning</label>
+</div></fieldset>
+<div class="field full"><button class="primary" type="submit">Update member</button></div></form></div></div>
 <div id="toast"></div>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
-<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>\n<script src="js/admin-dashboard.js?v=4"></script>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>\n<script src="js/admin-dashboard.js?v=5"></script>
 </body></html>
