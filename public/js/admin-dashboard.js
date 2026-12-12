@@ -167,7 +167,7 @@
     e.preventDefault();
     try{
       const memberId=$("pMember").value, amount=Number($("pAmount").value), paymentType=$("pType").value, method=$("pMethod").value, member=members.find(m=>m.id===memberId), subscriptionMonth=$("pSubscriptionMonth").value;
-      if(paymentType==="membership"&&member?.plan==="Monthly"&&!subscriptionMonth)throw new Error("Select the month this monthly subscription covers.");
+      if(paymentType==="membership"&&member?.plan==="Monthly"&&!subscriptionMonth&&(!$("pPeriodStart").value||!$("pPeriodEnd").value))throw new Error("Select the month covered or enter both coverage dates.");
       if(method==="M-Pesa"){
         if(!member) throw new Error("Select a member first.");
         const result=await api("/api/mpesa/stkpush",{method:"POST",body:JSON.stringify({memberId,amount,paymentType,phone:member.phone,subscriptionMonth})});
