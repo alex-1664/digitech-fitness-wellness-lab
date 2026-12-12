@@ -608,6 +608,7 @@ app.post("/api/attendance/self-check-in", selfCheckinRateLimit, requireDatabase,
   try { await client.query("BEGIN"); await client.query("SELECT pg_advisory_xact_lock(hashtext($1))",[memberId]);
     const found=await client.query("SELECT member_id,name,expires_on FROM members WHERE member_id=$1",[memberId]);
     if(!found.rowCount) { await client.query("ROLLBACK"); return res.status(404).json({error:"Member ID not recognised. Please check your ID or ask the gym attendant for help."}); }
+    const member=found.rows[0];
     const duplicate=await client.query("SELECT id FROM attendance WHERE member_id=$1 AND (check_in AT TIME ZONE 'Africa/Nairobi')::date=(NOW() AT TIME ZONE 'Africa/Nairobi')::date LIMIT 1",[memberId]);
     if(duplicate.rowCount) { await client.query("ROLLBACK"); const hour=Number(new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Nairobi",hour:"2-digit",hourCycle:"h23"}).format(new Date())); const closing=hour>=21?"Have a good night.":hour>=17?"Have a good evening.":"Have a good day."; return res.status(409).json({duplicate:true,message:"You have already checked in today. "+closing,name:member.name}); }
     const saved=await client.query('INSERT INTO attendance(member_id) VALUES($1) RETURNING id,check_in AS "checkIn"',[memberId]); await client.query("COMMIT");
