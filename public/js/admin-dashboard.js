@@ -43,7 +43,7 @@
     $("membershipTotal").textContent=money(members.reduce((n,m)=>n+Number(m.membershipFee||0),0));
     const expired=members.filter(isExpired).length, noExpiry=members.filter(m=>!m.expiresOn).length, active=members.length-expired-noExpiry;
     $("statusSummary").innerHTML='<div class="actions"><span class="badge">Active: '+active+'</span><span class="badge warn">Expiry not set: '+noExpiry+'</span><span class="badge expired">Expired: '+expired+'</span></div><p class="sub">Legacy records without an expiry date are shown separately in the member list.</p>';
-    $("recentBody").innerHTML=members.slice(0,6).map(m=>'<tr><td>'+safe(m.name)+'</td><td>'+safe(m.id)+'</td><td>'+safe(m.phone)+'</td><td>'+safe(m.plan)+'</td><td>'+dateOnly(m.regDate)+'</td></tr>').join("")||'<tr><td colspan="5" class="empty">No members registered yet.</td></tr>';
+    $("recentBody").innerHTML=members.slice(0,6).map(m=>'<tr><td>'+safe(m.name)+'</td><td>'+safe(m.id)+'</td><td>'+safe(m.phone)+'</td><td>'+safe(m.gender||"Not recorded")+'</td><td>'+safe(m.plan)+'</td><td>'+dateOnly(m.regDate)+'</td></tr>').join("")||'<tr><td colspan="5" class="empty">No members registered yet.</td></tr>';
     $("rMembers").textContent=members.length;
     $("rReg").textContent=money(members.reduce((n,m)=>n+Number(m.regFee||0),0));
     $("rMembership").textContent=money(members.reduce((n,m)=>n+Number(m.membershipFee||0),0));
@@ -56,7 +56,7 @@
       const match=[m.name,m.id,m.phone].some(v=>String(v||"").toLowerCase().includes(q));
       return match && (!filter || (filter==="expired"?isExpired(m):!isExpired(m)));
     });
-    $("membersBody").innerHTML=rows.map(m=>'<tr><td>'+safe(m.name)+'</td><td>'+safe(m.id)+'</td><td>'+safe(m.phone)+'</td><td>'+safe(m.plan)+'</td><td>'+safe(m.weight)+' kg</td><td>'+dateOnly(m.expiresOn)+'</td><td>'+badge(m)+'</td><td><div class="actions"><button class="secondary edit-member" data-id="'+safe(m.id)+'">Edit</button><button class="danger delete-member" data-id="'+safe(m.id)+'">Delete</button></div></td></tr>').join("")||'<tr><td colspan="8" class="empty">No matching members.</td></tr>';
+    $("membersBody").innerHTML=rows.map(m=>'<tr><td>'+safe(m.name)+'</td><td>'+safe(m.id)+'</td><td>'+safe(m.phone)+'</td><td>'+safe(m.gender||"Not recorded")+'</td><td>'+safe(m.plan)+'</td><td>'+safe(m.weight)+' kg</td><td>'+dateOnly(m.expiresOn)+'</td><td>'+badge(m)+'</td><td><div class="actions"><button class="secondary edit-member" data-id="'+safe(m.id)+'">Edit</button><button class="danger delete-member" data-id="'+safe(m.id)+'">Delete</button></div></td></tr>').join("")||'<tr><td colspan="9" class="empty">No matching members.</td></tr>';
     $("membersBody").querySelectorAll(".edit-member").forEach(b=>b.addEventListener("click",()=>openEdit(b.dataset.id)));
     $("membersBody").querySelectorAll(".delete-member").forEach(b=>b.addEventListener("click",()=>deleteMember(b.dataset.id)));
   }
@@ -125,7 +125,7 @@
   });
   function openEdit(id){
     const m=members.find(x=>x.id===id);if(!m)return;
-    $("eId").value=m.id;$("eName").value=m.name;$("ePhone").value=m.phone;$("eGender").value=m.gender||"Male";$("eEmergencyName").value=m.emergencyName||"";$("eEmergencyPhone").value=m.emergencyPhone||"";$("eWeight").value=m.weight;$("ePlan").value=m.plan;$("eRegFee").value=m.regFee;$("eMembershipStartDate").value=String(m.membershipStartDate||m.regDate||"").slice(0,10);$("eMembershipFee").value=m.membershipFee;$("editModal").classList.remove("hidden");
+    $("eId").value=m.id;$("eName").value=m.name;$("ePhone").value=m.phone;$("eGender").value=m.gender||"";$("eEmergencyName").value=m.emergencyName||"";$("eEmergencyPhone").value=m.emergencyPhone||"";$("eWeight").value=m.weight;$("ePlan").value=m.plan;$("eRegFee").value=m.regFee;$("eMembershipStartDate").value=String(m.membershipStartDate||m.regDate||"").slice(0,10);$("eMembershipFee").value=m.membershipFee;$("editModal").classList.remove("hidden");
   }
   $("closeEdit").addEventListener("click",()=>$("editModal").classList.add("hidden"));
   $("editForm").addEventListener("submit",async e=>{
