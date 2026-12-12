@@ -30,7 +30,7 @@ async function syncHomepageLogo(){
  }catch(error){console.warn("Could not load homepage logo for attendance poster",error);}
 }
 const url=location.origin+"/member-check-in.html";document.getElementById("attendanceUrl").textContent=url;
-await syncHomepageLogo();
+syncHomepageLogo();
 if(window.QRCode){new QRCode(document.getElementById("permanentQr"),{text:url,width:420,height:420,colorDark:"#202735",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.H});}
 else{document.getElementById("permanentQr").textContent="QR generator could not load. Check your internet connection and refresh.";}
 document.getElementById("pdfBtn").addEventListener("click",async()=>{
