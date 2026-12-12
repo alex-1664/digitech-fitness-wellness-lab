@@ -379,7 +379,7 @@ app.put("/update-member/:id", requireAdmin, requireDatabase, async (req, res) =>
   try {
     const result = await pool.query(
       `UPDATE members SET name=$2,phone=$3,gender=$4,emergency_name=$5,emergency_phone=$6,weight=$7,plan=$8,
-       registration_fee=$9,membership_fee=$10,membership_start_date=$11::date,expires_on=CASE WHEN NULLIF($10::text,'0') IS NOT NULL THEN $11::date + CASE $8::text WHEN 'Daily' THEN 1 WHEN 'Weekly' THEN 7 ELSE 30 END ELSE NULL END,photo=COALESCE($12,photo),medical_condition_status=$13,medical_conditions=$14::jsonb,medical_condition_details=$15,medication_status=$16,injuries=$17,fitness_goals=$18,updated_at=NOW()
+       registration_fee=$9,membership_fee=$10,membership_start_date=$11::date,expires_on=CASE WHEN $10::numeric > 0 THEN $11::date + CASE $8::text WHEN 'Daily' THEN 1 WHEN 'Weekly' THEN 7 ELSE 30 END ELSE NULL END,photo=COALESCE($12,photo),medical_condition_status=$13,medical_conditions=$14::jsonb,medical_condition_details=$15,medication_status=$16,injuries=$17,fitness_goals=$18,updated_at=NOW()
        WHERE member_id=$1 RETURNING *`,
       [m.id,m.name,m.phone,m.gender,m.emergencyName,m.emergencyPhone,m.weight,m.plan,m.regFee,m.membershipFee,m.membershipStartDate,m.photo || null,m.medicalConditionStatus,JSON.stringify(m.medicalConditions),m.medicalConditionDetails,m.medicationStatus,m.injuries,JSON.stringify(m.fitnessGoals)]
     );
