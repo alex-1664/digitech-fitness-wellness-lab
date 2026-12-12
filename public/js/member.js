@@ -4,6 +4,8 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 async function api(url){const r=await fetch(url);const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"Could not load information.");return d;}
 async function load(){
  try{
+  const me=await api("/api/member-auth/me");
+  if(me.member.mustChangePassword){document.getElementById("welcome").textContent="Welcome, "+me.member.name;document.getElementById("passwordModal").classList.remove("hidden");return;}
   const [dash,payments,attendance,workouts,announcements]=await Promise.all([api("/api/member/dashboard"),api("/api/member/payments"),api("/api/member/attendance"),api("/api/member/workouts"),api("/api/member/announcements")]);
   const m=dash.member;document.getElementById("welcome").textContent="Hello, "+m.name;
   document.getElementById("plan").textContent=m.plan||"—";document.getElementById("expiry").textContent=date(m.expiresOn);
