@@ -224,7 +224,7 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
     try {
       const cfg=webAuthnConfig(req), account=req.memberAccount;
       const existing=await pool.query("SELECT credential_id,transports FROM member_passkeys WHERE member_id=$1",[account.member_id]);
-      const options=await generateRegistrationOptions({rpName:cfg.rpName,rpID:cfg.rpID,userName:account.member_id,userDisplayName:account.name,attestationType:"none",authenticatorSelection:{residentKey:"preferred",userVerification:"required"},excludeCredentials:existing.rows.map(x=>({id:x.credential_id,transports:x.transports}))});
+      const options=await generateRegistrationOptions({rpName:cfg.rpName,rpID:cfg.rpID,userName:account.member_id,userDisplayName:account.name,attestationType:"none",authenticatorSelection:{residentKey:"preferred",userVerification:"required",authenticatorAttachment:"platform"},excludeCredentials:existing.rows.map(x=>({id:x.credential_id,transports:x.transports}))});
       await saveChallenge(account.member_id,"register",options.challenge);
       res.json(options);
     } catch(error){console.error("Passkey registration options failed:",error.message);res.status(500).json({error:"Could not start fingerprint/passkey setup."});}
