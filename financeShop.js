@@ -67,15 +67,15 @@ function registerFinanceShopRoutes(app,pool,requireAdmin,requireDatabase) {
       const [income,attendance,expenses,expenseEntries,registrationEntries,shop,stock]=await Promise.all([
         pool.query("SELECT payment_type AS \"paymentType\",COALESCE(plan_at_payment,'Unknown') AS plan,COUNT(*)::int AS transactions,COALESCE(SUM(amount),0)::numeric(12,2) AS total FROM payments WHERE (paid_at AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date < $2::date GROUP BY payment_type,plan_at_payment ORDER BY payment_type,plan_at_payment",[range.start,range.end]),
         pool.query(`
-          SELECT d.day::date::text AS date,COALESCE(a.people,0)::int AS attendance,
+          SELECT d.calendar_date::date::text AS date,COALESCE(a.people,0)::int AS attendance,
             COALESCE(p.daily_income,0)::numeric(12,2) AS "dailyIncome",COALESCE(p.payers,0)::int AS "dailyPayers"
-          FROM generate_series($1::date,($2::date-INTERVAL '1 day'),'1 day') d(day)
+          FROM generate_series($1::date,($2::date-INTERVAL '1 day'),'1 day') AS d(calendar_date)
           LEFT JOIN (SELECT (check_in AT TIME ZONE 'Africa/Nairobi')::date day,COUNT(*)::int people FROM attendance
-            WHERE (check_in AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (check_in AT TIME ZONE 'Africa/Nairobi')::date < $2::date GROUP BY 1) a ON a.day=d.day::date
+            WHERE (check_in AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (check_in AT TIME ZONE 'Africa/Nairobi')::date < $2::date GROUP BY 1) a ON a.attendance_date=d.calendar_date::date
           LEFT JOIN (SELECT (paid_at AT TIME ZONE 'Africa/Nairobi')::date day,SUM(amount) daily_income,COUNT(*)::int payers FROM payments
             WHERE payment_type='membership' AND plan_at_payment='Daily'
-            AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date < $2::date GROUP BY 1) p ON p.day=d.day::date
-          ORDER BY d.day
+            AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date < $2::date GROUP BY 1) p ON p.payment_date=d.calendar_date::date
+          ORDER BY d.calendar_date
         `,[range.start,range.end]),
         pool.query("SELECT category,COUNT(*)::int AS entries,SUM(amount)::numeric(12,2) AS total FROM gym_expenses WHERE expense_date >= $1::date AND expense_date < $2::date GROUP BY category ORDER BY category",[range.start,range.end]),
         pool.query("SELECT id,category,description,amount,payment_method AS \"paymentMethod\",reference,expense_date AS \"expenseDate\" FROM gym_expenses WHERE expense_date >= $1::date AND expense_date < $2::date ORDER BY expense_date DESC,id DESC",[range.start,range.end]),
