@@ -2,6 +2,7 @@ const crypto = require("crypto");
 
 const MEMBER_COOKIE = "digitech_member";
 const MEMBER_TTL = 7 * 24 * 60 * 60;
+const memberLoginAttempts = new Map();
 
 function safeEqual(a, b) {
   const left = Buffer.from(String(a || ""));
@@ -100,10 +101,15 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
     const memberId = String(req.body.memberId || "").trim();
     const password = String(req.body.password || "");
     if (!memberId || !password || memberId.length > 80 || password.length > 200) return res.status(400).json({ error: "Enter your member ID and password." });
+    const attemptKey = String(req.ip || "unknown") + ":" + memberId;
+    const now = Date.now();
+    const recent = (memberLoginAttempts.get(attemptKey) || []).filter(t => now - t < 15 * 60 * 1000);
+    if (recent.length >= 8) return res.status(429).json({ error: "Too many sign-in attempts. Wait 15 minutes and try again." });
     if (!process.env.SESSION_SECRET) return res.status(503).json({ error: "Member login is not configured by the site administrator." });
     try {
       const found = await pool.query("SELECT a.password_hash,a.active,a.must_change_password,m.member_id,m.name FROM member_accounts a JOIN members m ON m.member_id=a.member_id WHERE a.member_id=$1", [memberId]);
-      if (!found.rowCount || !found.rows[0].active || !verifyPassword(password, found.rows[0].password_hash)) return res.status(401).json({ error: "Member ID or password is incorrect." });
+      if (!found.rowCount || !found.rows[0].active || !verifyPassword(password, found.rows[0].password_hash)) { recent.push(now); memberLoginAttempts.set(attemptKey, recent); return res.status(401).json({ error: "Member ID or password is incorrect." }); }
+      memberLoginAttempts.delete(attemptKey);
       const row = found.rows[0];
       await pool.query("UPDATE member_accounts SET last_login_at=NOW() WHERE member_id=$1", [memberId]);
       const token = signMember({ memberId: row.member_id, exp: Math.floor(Date.now() / 1000) + MEMBER_TTL });
