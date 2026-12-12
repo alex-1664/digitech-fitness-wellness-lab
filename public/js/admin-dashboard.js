@@ -4,6 +4,13 @@
   const money = n => "KSh " + Number(n || 0).toLocaleString("en-KE");
   const dateOnly = value => value ? new Date(value).toLocaleDateString("en-KE") : "—";
   const safe = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const checkedValues = name => [...document.querySelectorAll('input[name="'+name+'"]:checked')].map(el=>el.value);
+  function setCheckedValues(name, values){document.querySelectorAll('input[name="'+name+'"]').forEach(el=>{el.checked=Array.isArray(values)&&values.includes(el.value);});}
+  function setChoice(name, value){document.querySelectorAll('input[name="'+name+'"]').forEach(el=>{el.checked=Boolean(value)&&el.value===value;});}
+  function wireExclusivePair(name, onSelect){
+    const boxes=[...document.querySelectorAll('input[name="'+name+'"]')];
+    boxes.forEach(box=>box.addEventListener("change",()=>{if(box.checked){boxes.forEach(other=>{if(other!==box)other.checked=false;});if(onSelect)onSelect(box.value);}}));
+  }
   const toast = message => { const el=$("toast"); el.textContent=message; el.style.display="block"; setTimeout(()=>el.style.display="none",4500); };
   const api = async (url, options={}) => {
     const response=await fetch(url,{credentials:"same-origin",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});
@@ -109,6 +116,11 @@
   }
   $("memberSearch").addEventListener("input",renderMembers);
   $("statusFilter").addEventListener("change",renderMembers);
+  wireExclusivePair("mMedicalConditionStatus",value=>{if(value==="No"){setCheckedValues("mMedicalConditions",[]);$("mMedicalConditionDetails").value="";}});
+  wireExclusivePair("mMedicationStatus");
+  wireExclusivePair("eMedicalConditionStatus",value=>{if(value==="No"){setCheckedValues("eMedicalConditions",[]);$("eMedicalConditionDetails").value="";}});
+  wireExclusivePair("eMedicationStatus");
+  ["m","e"].forEach(prefix=>document.querySelectorAll('input[name="'+prefix+'MedicalConditions"]').forEach(box=>box.addEventListener("change",()=>{if(box.checked)setChoice(prefix+"MedicalConditionStatus","Yes");})));
   $("mMembershipStartDate").value=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});
   $("mPlan").addEventListener("change",()=>{$("mMembershipFee").value=({Daily:100,Weekly:600,Monthly:2000})[$("mPlan").value];toggleRegistrationMonth();});
   const thisMonth=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"}).slice(0,7);
@@ -119,18 +131,21 @@
   $("pMember").addEventListener("change",toggleSubscriptionMonth);$("pType").addEventListener("change",toggleSubscriptionMonth);
   $("memberForm").addEventListener("submit",async e=>{
     e.preventDefault();const btn=$("saveMemberBtn");btn.disabled=true;btn.textContent="Saving…";
-    const member={name:$("mName").value.trim(),id:$("mId").value.trim(),phone:$("mPhone").value.trim(),gender:$("mGender").value,weight:Number($("mWeight").value),emergencyName:$("mEmergencyName").value.trim(),emergencyPhone:$("mEmergencyPhone").value.trim(),plan:$("mPlan").value,regFee:Number($("mRegFee").value||0),membershipFee:Number($("mMembershipFee").value||0),membershipStartDate:$("mMembershipStartDate").value,subscriptionMonth:$("mSubscriptionMonth").value};
+    const medicalStatus=checkedValues("mMedicalConditionStatus")[0]||"";
+    const medicationStatus=checkedValues("mMedicationStatus")[0]||"";
+    if(!medicalStatus||!medicationStatus){toast("Please answer both health questions: medical condition and current medication.");return;}
+    const member={name:$("mName").value.trim(),id:$("mId").value.trim(),phone:$("mPhone").value.trim(),gender:$("mGender").value,medicalConditionStatus:medicalStatus,medicalConditions:checkedValues("mMedicalConditions"),medicalConditionDetails:$("mMedicalConditionDetails").value.trim(),medicationStatus,injuries:$("mInjuries").value.trim(),fitnessGoals:checkedValues("mFitnessGoals"),weight:Number($("mWeight").value),emergencyName:$("mEmergencyName").value.trim(),emergencyPhone:$("mEmergencyPhone").value.trim(),plan:$("mPlan").value,regFee:Number($("mRegFee").value||0),membershipFee:Number($("mMembershipFee").value||0),membershipStartDate:$("mMembershipStartDate").value,subscriptionMonth:$("mSubscriptionMonth").value};
     try{const result=await api("/add-member",{method:"POST",body:JSON.stringify(member)});toast(result.message+" "+(result.smsMessage||""));$("memberForm").reset();$("mRegFee").value=400;$("mMembershipFee").value=100;$("mMembershipStartDate").value=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});$("mSubscriptionMonth").value=thisMonth;toggleRegistrationMonth();await refresh();showPage("members");}
     catch(err){toast(err.message);}finally{btn.disabled=false;btn.textContent="Save member";}
   });
   function openEdit(id){
     const m=members.find(x=>x.id===id);if(!m)return;
-    $("eId").value=m.id;$("eName").value=m.name;$("ePhone").value=m.phone;$("eGender").value=m.gender||"";$("eEmergencyName").value=m.emergencyName||"";$("eEmergencyPhone").value=m.emergencyPhone||"";$("eWeight").value=m.weight;$("ePlan").value=m.plan;$("eRegFee").value=m.regFee;$("eMembershipStartDate").value=String(m.membershipStartDate||m.regDate||"").slice(0,10);$("eMembershipFee").value=m.membershipFee;$("editModal").classList.remove("hidden");
+    $("eId").value=m.id;$("eName").value=m.name;$("ePhone").value=m.phone;$("eGender").value=m.gender||"";$("eEmergencyName").value=m.emergencyName||"";$("eEmergencyPhone").value=m.emergencyPhone||"";$("eWeight").value=m.weight;$("ePlan").value=m.plan;$("eRegFee").value=m.regFee;$("eMembershipStartDate").value=String(m.membershipStartDate||m.regDate||"").slice(0,10);$("eMembershipFee").value=m.membershipFee;setChoice("eMedicalConditionStatus",m.medicalConditionStatus||"");setCheckedValues("eMedicalConditions",m.medicalConditions||[]);$("eMedicalConditionDetails").value=m.medicalConditionDetails||"";setChoice("eMedicationStatus",m.medicationStatus||"");$("eInjuries").value=m.injuries||"";setCheckedValues("eFitnessGoals",m.fitnessGoals||[]);$("editModal").classList.remove("hidden");
   }
   $("closeEdit").addEventListener("click",()=>$("editModal").classList.add("hidden"));
   $("editForm").addEventListener("submit",async e=>{
     e.preventDefault();const id=$("eId").value;
-    const data={name:$("eName").value.trim(),phone:$("ePhone").value.trim(),gender:$("eGender").value,emergencyName:$("eEmergencyName").value.trim(),emergencyPhone:$("eEmergencyPhone").value.trim(),weight:Number($("eWeight").value),plan:$("ePlan").value,regFee:Number($("eRegFee").value||0),membershipFee:Number($("eMembershipFee").value||0),membershipStartDate:$("eMembershipStartDate").value};
+    const data={name:$("eName").value.trim(),phone:$("ePhone").value.trim(),gender:$("eGender").value,medicalConditionStatus:checkedValues("eMedicalConditionStatus")[0]||"",medicalConditions:checkedValues("eMedicalConditions"),medicalConditionDetails:$("eMedicalConditionDetails").value.trim(),medicationStatus:checkedValues("eMedicationStatus")[0]||"",injuries:$("eInjuries").value.trim(),fitnessGoals:checkedValues("eFitnessGoals"),emergencyName:$("eEmergencyName").value.trim(),emergencyPhone:$("eEmergencyPhone").value.trim(),weight:Number($("eWeight").value),plan:$("ePlan").value,regFee:Number($("eRegFee").value||0),membershipFee:Number($("eMembershipFee").value||0),membershipStartDate:$("eMembershipStartDate").value};
     try{await api("/update-member/"+encodeURIComponent(id),{method:"PUT",body:JSON.stringify(data)});$("editModal").classList.add("hidden");await refresh();toast("Member updated.");}catch(err){toast(err.message);}
   });
   async function deleteMember(id){
