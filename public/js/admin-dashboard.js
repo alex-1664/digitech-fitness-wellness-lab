@@ -105,34 +105,29 @@
   async function downloadReceipt(p){
     if(!window.jspdf||!window.jspdf.jsPDF){toast("Receipt PDF tool is still loading. Refresh and try again.");return;}
     const {jsPDF}=window.jspdf,doc=new jsPDF({unit:"mm",format:"a6",orientation:"portrait"});
-    const orange=[239,91,28],green=[24,77,48],ink=[25,31,28],muted=[95,100,96],line=[190,197,190];
-    const W=105,H=148,method=String(p.method||"Cash");
+    const W=105,H=148;
     const fmtDate=v=>v?new Date(v).toLocaleDateString("en-KE",{timeZone:"Africa/Nairobi",day:"2-digit",month:"short",year:"numeric"}):"—";
-    const today=fmtDate(new Date());
-    doc.setDrawColor(...green);doc.setLineWidth(.8);doc.rect(3,3,W-6,H-6);
-    doc.setDrawColor(...orange);doc.setLineWidth(.35);doc.rect(5,5,W-10,H-10);
-    if(brandLogo){try{let logo=brandLogo,format=logo.startsWith("data:image/jpeg")?"JPEG":"PNG";if(logo.startsWith("data:image/webp")){const im=new Image();im.src=logo;await new Promise((ok,no)=>{im.onload=ok;im.onerror=no;});const c=document.createElement("canvas");c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext("2d").drawImage(im,0,0);logo=c.toDataURL("image/png");format="PNG";}doc.addImage(logo,format,39,6,27,19);}catch(e){}}
-    doc.setTextColor(...green);doc.setFont("helvetica","bold");doc.setFontSize(11);doc.text("DIGITECH FITNESS & WELLNESS LAB",52.5,29,{align:"center"});
-    doc.setTextColor(...ink);doc.setFont("helvetica","normal");doc.setFontSize(7);doc.text("Ishiara Branch, Embu County, Kenya",52.5,33,{align:"center"});
-    doc.text("Phone: 0701 055 560",52.5,37,{align:"center"});
-    doc.setFont("helvetica","italic");doc.text("Where Sweat Writes Success — Grind. Grow. Glow.",52.5,41,{align:"center"});
-    doc.setFillColor(...orange);doc.rect(7,44,91,7,"F");doc.setTextColor(255,255,255);doc.setFont("helvetica","bold");doc.setFontSize(10);doc.text("OFFICIAL CASH RECEIPT",52.5,48.8,{align:"center"});
-    doc.setTextColor(...ink);doc.setFontSize(7.5);doc.text("Receipt No:",8,57);doc.setFont("helvetica","bold");doc.text("DG-"+String(p.id).padStart(6,"0"),27,57);
-    doc.setFont("helvetica","normal");doc.text("Date:",67,57);doc.setFont("helvetica","bold");doc.text(fmtDate(p.paidAt),78,57);
-    doc.setFont("helvetica","normal");doc.text("Received From:",8,64);doc.setFont("helvetica","bold");doc.text(String(p.name||"—").slice(0,47),29,64);
-    doc.setFont("helvetica","normal");doc.text("Payment Mode:",8,71);
-    const modes=["Cash","M-Pesa","Paybill"];let mx=34;
-    for(const label of modes){doc.setDrawColor(...ink);doc.rect(mx,67.5,3.5,3.5);const yes=label==="Cash"?/^cash$/i.test(method):label==="M-Pesa"?/m-?pesa/i.test(method):/paybill/i.test(method);if(yes){doc.setDrawColor(...orange);doc.setLineWidth(.7);doc.line(mx+.5,69.2,mx+1.4,70.3);doc.line(mx+1.4,70.3,mx+3,68.1);}doc.setTextColor(...ink);doc.setFont("helvetica","normal");doc.setFontSize(7);doc.text(label,mx+4.5,70.5);mx+=22;}
-    doc.setTextColor(30,125,75);doc.setFont("helvetica","bold");doc.setFontSize(6);doc.text("M-PESA PAYBILL: 507900   ACCOUNT: 2050329",52.5,77,{align:"center"});
-    doc.setFillColor(...orange);doc.rect(7,80,91,7,"F");doc.setTextColor(255,255,255);doc.setFont("helvetica","bold");doc.setFontSize(7);doc.text("QTY",9,84.8);doc.text("DESCRIPTION",23,84.8);doc.text("AMOUNT (KES)",96,84.8,{align:"right"});
-    doc.setDrawColor(...line);doc.rect(7,87,91,25);doc.line(20,80,20,112);doc.line(78,80,78,112);
-    const desc=p.description|| (p.paymentType==="registration"?"Gym registration fee":p.paymentType==="membership"&&p.subscriptionMonth?"Gym subscription for "+new Date(p.subscriptionMonth+"-01T00:00:00").toLocaleDateString("en-KE",{month:"long",year:"numeric"}):"Gym subscription");
-    doc.setTextColor(...ink);doc.setFont("helvetica","normal");doc.setFontSize(7);doc.text("1",13.5,92,{align:"center"});doc.text(doc.splitTextToSize(String(desc),54).slice(0,3),22,92);doc.setFont("helvetica","bold");doc.text(Number(p.amount||0).toLocaleString("en-KE"),96,92,{align:"right"});
-    doc.setFont("helvetica","normal");doc.setFontSize(7);doc.text("SUBTOTAL:",77,118,{align:"right"});doc.setFont("helvetica","bold");doc.text("KSh "+Number(p.amount||0).toLocaleString("en-KE"),96,118,{align:"right"});
-    doc.setDrawColor(...orange);doc.setLineWidth(.7);doc.rect(7,121,91,8);doc.setTextColor(...orange);doc.setFont("helvetica","bold");doc.setFontSize(8);doc.text("TOTAL PAID (KES):  "+Number(p.amount||0).toLocaleString("en-KE"),10,126.5);
-    doc.setTextColor(...ink);doc.setFont("helvetica","bold");doc.setFontSize(6.5);doc.text("AMOUNT IN WORDS:",8,134);
-    doc.setFont("helvetica","normal");doc.setFontSize(6);doc.text(amountInWords(p.amount),35,134,{maxWidth:61});
-    doc.setDrawColor(...green);doc.setLineWidth(.7);doc.roundedRect(38,137,30,7,2,2);doc.setTextColor(...orange);doc.setFont("helvetica","bold");doc.setFontSize(8);doc.text("PAID",53,142,{align:"center"});doc.setFontSize(5.5);doc.text("STAMP DATE: "+today,53,146,{align:"center"});
+    const amount=Number(p.amount||0),method=String(p.method||"Cash");
+    const template=new Image();template.crossOrigin="anonymous";template.src="/images/digitech-receipt-template.jpg";
+    try{await new Promise((resolve,reject)=>{template.onload=resolve;template.onerror=reject;});doc.addImage(template,"JPEG",0,0,W,H,undefined,"FAST");}
+    catch(e){toast("Receipt artwork is not installed yet. Upload public/images/digitech-receipt-template.jpg and try again.");return;}
+    const text=(value,x,y,size=7,align="left",weight="normal",maxWidth)=>{doc.setTextColor(25,31,28);doc.setFont("helvetica",weight);doc.setFontSize(size);doc.text(String(value??""),x,y,{align,maxWidth});};
+    // Dynamic fields are positioned over the matching blank lines in the supplied A6 artwork.
+    text("DG-"+String(p.id).padStart(6,"0"),22,53,7,"left","bold");
+    text(fmtDate(p.paidAt),78,53,7,"left","bold");
+    text(p.name||"—",26,60,7,"left","bold",73);
+    const check=(x,selected)=>{doc.setDrawColor(20,65,45);doc.setLineWidth(.55);doc.rect(x,65.2,3.0,3.0);if(selected){doc.setDrawColor(239,91,28);doc.setLineWidth(.8);doc.line(x+.45,66.6,x+1.2,67.7);doc.line(x+1.2,67.7,x+2.6,65.7);}};
+    check(27,/^cash$/i.test(method));check(38,/m-?pesa/i.test(method));check(52,/paybill/i.test(method));
+    const description=p.description||(p.paymentType==="registration"?"Gym registration fee":p.paymentType==="membership"&&p.subscriptionMonth?"Gym subscription for "+new Date(p.subscriptionMonth+"-01T00:00:00").toLocaleDateString("en-KE",{month:"long",year:"numeric"}):"Gym subscription");
+    text("1",13.3,78.4,7,"center","bold");
+    text(doc.splitTextToSize(description,53).slice(0,3),22,78.4,6.5,"left","normal",54);
+    text(amount.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2}),96,78.4,6.5,"right","bold");
+    text(amount.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2}),75,112.1,7,"right","bold");
+    text(amount.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2}),78,122.5,8,"left","bold");
+    text(amountInWords(amount),27.5,132.3,6.2,"left","bold",69);
+    // Print the current local Kenya date inside the date line of the pre-printed PAID stamp.
+    doc.setTextColor(25,55,105);doc.setFont("helvetica","bold");doc.setFontSize(5.8);
+    doc.text(fmtDate(new Date()),72.5,136.2,{align:"center"});
     doc.save("DigiTech-A6-Receipt-DG-"+String(p.id).padStart(6,"0")+".pdf");
   }
   async function loadReceiptBranding(){try{const r=await fetch("/api/site-settings");if(r.ok){const s=await r.json();brandLogo=s.logo||"";}}catch(e){}}
