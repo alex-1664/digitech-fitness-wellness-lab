@@ -68,7 +68,7 @@ button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange)
 <div class="field"><label>Emergency contact name</label><input id="mEmergencyName" required></div><div class="field"><label>Emergency contact phone</label><input id="mEmergencyPhone" required></div>
 <div class="field"><label>Membership plan</label><select id="mPlan"><option value="Daily">Daily — KSh 100</option><option value="Weekly">Weekly — KSh 600</option><option value="Monthly">Monthly — KSh 2,000</option></select></div>
 <div class="field"><label>Registration fee paid (KSh)</label><input id="mRegFee" type="number" min="0" value="400"></div><div class="field"><label>Membership start date</label><input id="mMembershipStartDate" type="date" required></div>
-<div class="field"><label>Membership fee paid (KSh)</label><input id="mMembershipFee" type="number" min="0" value="100"></div>
+<div class="field"><label>Membership fee paid (KSh)</label><input id="mMembershipFee" type="number" min="0" value="100"></div><div class="field hidden" id="mMonthWrap"><label>Monthly subscription paid for</label><input id="mSubscriptionMonth" type="month"></div>
 <div class="field full actions"><button class="primary" type="submit" id="saveMemberBtn">Save member</button><button class="secondary" type="reset">Clear form</button></div>
 </form><p class="sub" id="registrationStatus"></p></div>
 </section>
