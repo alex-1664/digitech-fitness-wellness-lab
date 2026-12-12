@@ -16,7 +16,21 @@
 <div><div class="motto">“Where Sweat Writes Success”<br>GRIND. GROW. GLOW.</div><div class="url" id="attendanceUrl"></div></div>
 </main>
 <script>
+// Reuse the exact logo saved for the public homepage.
+async function syncHomepageLogo(){
+ try{
+  const response=await fetch("/api/site-settings",{credentials:"same-origin"});
+  if(!response.ok)return;
+  const settings=await response.json();
+  if(!settings.logo)return; // Keep the same built-in SVG fallback as the homepage.
+  const current=document.getElementById("gymLogo");
+  const img=document.createElement("img");
+  img.id="gymLogo";img.className="logo";img.alt="DigiTech official homepage logo";img.src=settings.logo;
+  current.replaceWith(img);
+ }catch(error){console.warn("Could not load homepage logo for attendance poster",error);}
+}
 const url=location.origin+"/member-check-in.html";document.getElementById("attendanceUrl").textContent=url;
+await syncHomepageLogo();
 if(window.QRCode){new QRCode(document.getElementById("permanentQr"),{text:url,width:420,height:420,colorDark:"#202735",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.H});}
 else{document.getElementById("permanentQr").textContent="QR generator could not load. Check your internet connection and refresh.";}
 document.getElementById("pdfBtn").addEventListener("click",async()=>{
@@ -28,9 +42,17 @@ document.getElementById("pdfBtn").addEventListener("click",async()=>{
   let qrData=qr.tagName.toLowerCase()==="canvas"?qr.toDataURL("image/png"):qr.src;
   const doc=new window.jspdf.jsPDF({orientation:"portrait",unit:"mm",format:"a4"});
   doc.setFillColor(255,255,255);doc.rect(0,0,210,297,"F");doc.setDrawColor(244,119,33);doc.setLineWidth(3);doc.rect(5,5,200,287);
-  const svg=new XMLSerializer().serializeToString(document.getElementById("gymLogo"));
-  const logoUrl="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);
-  const logoImg=new Image();logoImg.src=logoUrl;await new Promise((resolve,reject)=>{logoImg.onload=resolve;logoImg.onerror=reject;});
+  const logoElement=document.getElementById("gymLogo");
+  let logoImg;
+  if(logoElement.tagName.toLowerCase()==="img"){
+   logoImg=new Image();logoImg.src=logoElement.src;
+   await new Promise((resolve,reject)=>{logoImg.onload=resolve;logoImg.onerror=reject;});
+  }else{
+   const svg=new XMLSerializer().serializeToString(logoElement);
+   const logoUrl="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);
+   logoImg=new Image();logoImg.src=logoUrl;
+   await new Promise((resolve,reject)=>{logoImg.onload=resolve;logoImg.onerror=reject;});
+  }
   const canvas=document.createElement("canvas");canvas.width=300;canvas.height=300;canvas.getContext("2d").drawImage(logoImg,0,0,300,300);
   doc.addImage(canvas.toDataURL("image/png"),"PNG",40,17,27,27);
   doc.setTextColor(32,39,53);doc.setFont("helvetica","bold");doc.setFontSize(19);doc.text("DIGITECH FITNESS",108,28,{align:"center"});doc.text("& WELLNESS LAB",108,37,{align:"center"});
