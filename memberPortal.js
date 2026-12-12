@@ -86,6 +86,7 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
         [session.memberId]
       );
       if (!result.rowCount || !result.rows[0].active) return res.status(401).json({ error: "Your member account is inactive. Please contact DigiTech administration." });
+      if (result.rows[0].must_change_password && req.path !== "/api/member-auth/me" && req.path !== "/api/member-auth/change-password") return res.status(403).json({ error: "Change your temporary password before using the member portal.", mustChangePassword: true });
       req.memberAccount = result.rows[0];
       req.memberSession = session;
       next();
