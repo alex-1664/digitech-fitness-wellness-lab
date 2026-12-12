@@ -130,9 +130,9 @@ function registerFinanceShopRoutes(app,pool,requireAdmin,requireDatabase) {
     catch(e){console.error("Product create failed:",e.message);res.status(500).json({error:"Could not add product."});}
   });
   app.put("/api/shop/products/:id",requireAdmin,requireDatabase,async(req,res)=>{
-    const id=Number(req.params.id),name=safeText(req.body.name,100),description=safeText(req.body.description,500),price=Number(req.body.price),cost=Number(req.body.costPrice||0),image=safeText(req.body.imageUrl,2000);
+    const id=Number(req.params.id),name=safeText(req.body.name,100),description=safeText(req.body.description,500),price=Number(req.body.price),cost=Number(req.body.costPrice||0),image=safeText(req.body.imageUrl,4200000);
     const sizes=Array.isArray(req.body.sizes)?req.body.sizes.map(x=>safeText(x,12)).filter(Boolean).slice(0,12):[];
-    if(!Number.isInteger(id)||id<1||!name||!Number.isFinite(price)||price<0||!Number.isFinite(cost)||cost<0||(image&&!/^https:\/\//i.test(image)))return res.status(400).json({error:"Enter valid product details and a supported image upload or HTTPS image URL."});
+    if(!Number.isInteger(id)||id<1||!name||!Number.isFinite(price)||price<0||!Number.isFinite(cost)||cost<0||!validProductImage(image))return res.status(400).json({error:"Enter valid product details and a supported image upload or HTTPS image URL."});
     try{const r=await pool.query("UPDATE shop_products SET name=$2,description=$3,image_url=$4,price=$5,cost_price=$6,sizes=$7::jsonb,active=$8,updated_at=NOW() WHERE id=$1 RETURNING id,name,price,cost_price AS \"costPrice\",stock_qty AS \"stockQty\",sizes,active",
       [id,name,description,image,price,cost,JSON.stringify(sizes),req.body.active!==false]);if(!r.rowCount)return res.status(404).json({error:"Product not found."});res.json({message:"Product updated.",product:r.rows[0]});}
     catch(e){console.error("Product update failed:",e.message);res.status(500).json({error:"Could not update product."});}
