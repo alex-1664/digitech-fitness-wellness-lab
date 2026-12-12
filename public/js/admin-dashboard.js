@@ -74,7 +74,8 @@
   function renderPayments(){
     $("paymentTotal").textContent=money(payments.reduce((n,p)=>n+Number(p.amount||0),0));
     $("paymentCount").textContent=payments.length+" transactions";
-    $("paymentsBody").innerHTML=payments.map(p=>'<tr><td>'+dateOnly(p.paidAt)+'</td><td>'+safe(p.name)+'</td><td>'+safe(p.paymentType)+'</td><td>'+safe(p.subscriptionMonth||"—")+'</td><td>'+safe(p.method)+'</td><td>'+money(p.amount)+'</td><td>'+safe(p.reference||"—")+'</td><td><button class="secondary download-receipt" data-id="'+safe(p.id)+'">Download</button></td></tr>').join("")||'<tr><td colspan="8" class="empty">No payments recorded yet.</td></tr>';
+    $("paymentsBody").innerHTML=payments.map(p=>'<tr><td>'+dateOnly(p.paidAt)+'</td><td>'+safe(p.name)+'</td><td>'+safe(p.paymentType==="membership"?"Session Charges":p.paymentType)+'</td><td>'+(p.periodStartDate&&p.periodEndDate?dateOnly(p.periodStartDate)+" – "+dateOnly(p.periodEndDate):safe(p.subscriptionMonth||"—"))+'</td><td>'+safe(p.method)+'</td><td>'+money(p.amount)+'</td><td>'+safe(p.reference||"—")+'</td><td><button class="secondary download-receipt" data-id="'+safe(p.id)+'">Download</button> <button class="secondary edit-payment" data-id="'+safe(p.id)+'">Edit</button></td></tr>').join("")||'<tr><td colspan="8" class="empty">No payments recorded yet.</td></tr>';
+    $("paymentsBody").querySelectorAll(".edit-payment").forEach(b=>b.addEventListener("click",()=>editPayment(b.dataset.id)));
     $("paymentsBody").querySelectorAll(".download-receipt").forEach(b=>b.addEventListener("click",()=>{const p=payments.find(x=>String(x.id)===b.dataset.id);if(p)downloadReceipt(p);}));
   }
   function renderAttendance(){
@@ -98,7 +99,7 @@
     doc.setTextColor(...orange);doc.setFont("helvetica","bold");doc.setFontSize(11);doc.text("OFFICIAL PAYMENT RECEIPT",10,54);
     doc.setTextColor(...muted);doc.setFont("helvetica","normal");doc.setFontSize(8);doc.text("Receipt No: DG-"+String(p.id).padStart(6,"0"),138,54,{align:"right"});
     doc.setDrawColor(...line);doc.line(10,59,138,59);
-    const rows=[["Member name",p.name||"—"],["Member ID",p.memberId||"—"],["Phone",p.phone||"—"],["Payment date",p.paidAt?new Date(p.paidAt).toLocaleString("en-KE",{timeZone:"Africa/Nairobi"}):"—"],["Payment for",p.paymentType==="membership"?"Gym membership":String(p.paymentType||"").toUpperCase()],["Membership plan",p.planAtPayment||"—"],["Month covered",p.subscriptionMonth?new Date(p.subscriptionMonth+"-01T00:00:00").toLocaleDateString("en-KE",{month:"long",year:"numeric"}):"Not applicable"],["Payment method",p.method||"—"],["Transaction reference",p.reference||"—"]];
+    const rows=[["Member name",p.name||"—"],["Member ID",p.memberId||"—"],["Phone",p.phone||"—"],["Payment date",p.paidAt?new Date(p.paidAt).toLocaleString("en-KE",{timeZone:"Africa/Nairobi"}):"—"],["Payment for",p.paymentType==="membership"?"Session Charges":String(p.paymentType||"").toUpperCase()],["Membership plan",p.planAtPayment||"—"],["Period covered",p.periodStartDate&&p.periodEndDate?(dateOnly(p.periodStartDate)+" – "+dateOnly(p.periodEndDate)):p.subscriptionMonth?new Date(p.subscriptionMonth+"-01T00:00:00").toLocaleDateString("en-KE",{month:"long",year:"numeric"}):"Not specified"],["Payment method",p.method||"—"],["Transaction reference",p.reference||"—"]];
     let y=69;doc.setFontSize(9);
     rows.forEach((row,i)=>{doc.setTextColor(...muted);doc.setFont("helvetica","normal");doc.text(row[0],12,y);doc.setTextColor(...ink);doc.setFont("helvetica","bold");doc.text(String(row[1]),136,y,{align:"right",maxWidth:88});y+=10;if(i<rows.length-1){doc.setDrawColor(...line);doc.line(12,y-5,136,y-5);}});
     doc.setFillColor(255,246,238);doc.roundedRect(10,y+1,128,20,3,3,"F");
@@ -152,6 +153,16 @@
     const m=members.find(x=>x.id===id);if(!m||!confirm("Delete "+m.name+" and their linked payment and attendance records? This cannot be undone."))return;
     try{await api("/delete-member/"+encodeURIComponent(id),{method:"DELETE"});await refresh();toast("Member deleted.");}catch(err){toast(err.message);}
   }
+  async function editPayment(id){
+    const p=payments.find(x=>String(x.id)===String(id));if(!p)return;
+    const amount=prompt("Correct amount (KSh):",String(p.amount));if(amount===null)return;
+    const paidAt=prompt("Date payment was received (YYYY-MM-DD):",String(p.paidAt||"").slice(0,10));if(paidAt===null)return;
+    const start=prompt("Coverage start date (YYYY-MM-DD), blank if not applicable:",p.periodStartDate||"");if(start===null)return;
+    const end=prompt("Coverage end date (YYYY-MM-DD), blank if not applicable:",p.periodEndDate||"");if(end===null)return;
+    const method=prompt("Payment method:",p.method||"Cash");if(method===null)return;
+    const reference=prompt("Receipt / transaction reference:",p.reference||"");if(reference===null)return;
+    try{await api("/api/payments/"+encodeURIComponent(id),{method:"PUT",body:JSON.stringify({amount:Number(amount),paymentType:p.paymentType,method,reference,paidAt,periodStartDate:start,periodEndDate:end})});await refresh();toast("Payment history corrected.");}catch(err){toast(err.message);}
+  }
   $("paymentForm").addEventListener("submit",async e=>{
     e.preventDefault();
     try{
@@ -171,8 +182,8 @@
         toast("Payment is still pending. Check the transaction reference in the payment screen shortly.");
         return;
       }
-      const result=await api("/api/payments",{method:"POST",body:JSON.stringify({memberId,amount,paymentType,method,reference:$("pReference").value.trim(),subscriptionMonth})});
-      $("paymentForm").reset();await refresh();toast(result.message+" "+(result.smsMessage||""));
+      const result=await api("/api/payments",{method:"POST",body:JSON.stringify({memberId,amount,paymentType,method,reference:$("pReference").value.trim(),subscriptionMonth,paidAt:$("pPaidAt").value,periodStartDate:$("pPeriodStart").value,periodEndDate:$("pPeriodEnd").value})});
+      $("paymentForm").reset();$("pPaidAt").value=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});await refresh();toast(result.message+" "+(result.smsMessage||""));
     }catch(err){toast(err.message);}
   });
   async function attendanceAction(action){
@@ -221,6 +232,7 @@
   }
   $("exportMembers").addEventListener("click",()=>downloadCSV("digitech-members.csv",[["Name","Member ID","Phone","Emergency Contact","Emergency Phone","Weight kg","Plan","Registration Fee","Membership Fee","Registration Date","Expiry"],...members.map(m=>[m.name,m.id,m.phone,m.emergencyName,m.emergencyPhone,m.weight,m.plan,m.regFee,m.membershipFee,m.regDate,m.expiresOn])]));
   $("exportPayments").addEventListener("click",()=>downloadCSV("digitech-payments.csv",[["Date","Member","Member ID","Amount","Type","Method","Reference"],...payments.map(p=>[p.paidAt,p.name,p.memberId,p.amount,p.paymentType,p.method,p.reference])]));
+  $("pPaidAt").value=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});
   loadReceiptBranding();
   refresh().catch(err=>{toast(err.message);$("statusSummary").textContent="Dashboard data could not load. Check database connection and refresh.";});
 })();
