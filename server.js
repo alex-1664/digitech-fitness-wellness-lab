@@ -314,7 +314,7 @@ app.post(["/add-member", "/api/members"], requireAdmin, requireDatabase, async (
     await client.query("BEGIN");
     const result = await client.query(
       `INSERT INTO members (member_id,name,phone,gender,emergency_name,emergency_phone,weight,plan,registration_fee,membership_fee,reg_date,membership_start_date,photo,weights,expires_on)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CURRENT_DATE,$11::date,$12,$13::jsonb,CASE WHEN $9::numeric > 0 THEN CASE WHEN $7::text='Monthly' THEN (($13||'-01')::date+INTERVAL '1 month - 1 day')::date ELSE $10::date + CASE $7::text WHEN 'Daily' THEN 1 ELSE 7 END END ELSE NULL END) RETURNING *`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CURRENT_DATE,$11::date,$12,$13::jsonb,CASE WHEN $10::numeric > 0 THEN CASE WHEN $8::text='Monthly' THEN (($14||'-01')::date+INTERVAL '1 month - 1 day')::date ELSE $11::date + CASE $8::text WHEN 'Daily' THEN 1 ELSE 7 END END ELSE NULL END) RETURNING *`,
       [m.id,m.name,m.phone,m.gender,m.emergencyName,m.emergencyPhone,m.weight,m.plan,m.regFee,m.membershipFee,m.membershipStartDate,m.photo || null,JSON.stringify(weights),subscriptionMonth || null]
     );
     if (m.regFee > 0) await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference,plan_at_payment) VALUES($1,$2,'registration','Opening balance','Registration at sign-up',$3)",[m.id,m.regFee,m.plan]);
