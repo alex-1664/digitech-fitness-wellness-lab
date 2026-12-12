@@ -72,24 +72,39 @@ function registerFinanceShopRoutes(app,pool,requireAdmin,requireDatabase) {
   app.get("/api/finance/report",requireAdmin,requireDatabase,async(req,res)=>{
     let range; try{range=monthBounds(req.query.month);}catch(e){return res.status(400).json({error:e.message});}
     try{
+      // Dates below come only from monthBounds(), which validates YYYY-MM.
+      // Using typed SQL date literals avoids PostgreSQL's ambiguous prepared-parameter
+      // inference in the report's date-series query.
+      const startDate = `'${range.start}'::date`;
+      const endDate = `'${range.end}'::date`;
+      const reportMonth = `'${range.month}'::text`;
       const [income,attendance,expenses,expenseEntries,registrationEntries,shop,stock]=await Promise.all([
-        pool.query("SELECT payment_type AS \"paymentType\",COALESCE(plan_at_payment,'Unknown') AS plan,COUNT(*)::int AS transactions,COALESCE(SUM(amount),0)::numeric(12,2) AS total FROM payments WHERE ((payment_type='membership' AND plan_at_payment='Monthly' AND COALESCE(subscription_month,TO_CHAR(paid_at AT TIME ZONE 'Africa/Nairobi','YYYY-MM'))=$3) OR (payment_type='registration' AND COALESCE(registration_month,TO_CHAR(paid_at AT TIME ZONE 'Africa/Nairobi','YYYY-MM'))=$3) OR (payment_type<>'registration' AND (payment_type<>'membership' OR plan_at_payment<>'Monthly') AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date < $2::date)) GROUP BY payment_type,plan_at_payment ORDER BY payment_type,plan_at_payment",[range.start,range.end,range.month]),
+        pool.query(`SELECT payment_type AS "paymentType",COALESCE(plan_at_payment,'Unknown') AS plan,COUNT(*)::int AS transactions,COALESCE(SUM(amount),0)::numeric(12,2) AS total
+          FROM payments WHERE ((payment_type='membership' AND plan_at_payment='Monthly' AND COALESCE(subscription_month,TO_CHAR(paid_at AT TIME ZONE 'Africa/Nairobi','YYYY-MM'))=${reportMonth})
+          OR (payment_type='registration' AND COALESCE(registration_month,TO_CHAR(paid_at AT TIME ZONE 'Africa/Nairobi','YYYY-MM'))=${reportMonth})
+          OR (payment_type<>'registration' AND (payment_type<>'membership' OR plan_at_payment<>'Monthly')
+          AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date >= ${startDate} AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date < ${endDate}))
+          GROUP BY payment_type,plan_at_payment ORDER BY payment_type,plan_at_payment`),
         pool.query(`
           SELECT d.calendar_date::date::text AS date,COALESCE(a.people,0)::int AS attendance,
             COALESCE(p.daily_income,0)::numeric(12,2) AS "dailyIncome",COALESCE(p.payers,0)::int AS "dailyPayers"
-          FROM generate_series($1::date,($2::date-INTERVAL '1 day'),'1 day') AS d(calendar_date)
+          FROM generate_series(${startDate}::timestamp,(${endDate}::timestamp-INTERVAL '1 day'),INTERVAL '1 day') AS d(calendar_date)
           LEFT JOIN (SELECT (check_in AT TIME ZONE 'Africa/Nairobi')::date AS attendance_date,COUNT(*)::int people FROM attendance
-            WHERE (check_in AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (check_in AT TIME ZONE 'Africa/Nairobi')::date < $2::date GROUP BY 1) a ON a.attendance_date=d.calendar_date::date
+            WHERE (check_in AT TIME ZONE 'Africa/Nairobi')::date >= ${startDate} AND (check_in AT TIME ZONE 'Africa/Nairobi')::date < ${endDate} GROUP BY 1) a ON a.attendance_date=d.calendar_date::date
           LEFT JOIN (SELECT (paid_at AT TIME ZONE 'Africa/Nairobi')::date AS payment_date,SUM(amount) daily_income,COUNT(*)::int payers FROM payments
             WHERE payment_type='membership' AND plan_at_payment='Daily'
-            AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date < $2::date GROUP BY 1) p ON p.payment_date=d.calendar_date::date
+            AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date >= ${startDate} AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date < ${endDate} GROUP BY 1) p ON p.payment_date=d.calendar_date::date
           ORDER BY d.calendar_date
-        `,[range.start,range.end]),
-        pool.query("SELECT category,COUNT(*)::int AS entries,SUM(amount)::numeric(12,2) AS total FROM gym_expenses WHERE expense_date >= $1::date AND expense_date < $2::date GROUP BY category ORDER BY category",[range.start,range.end]),
-        pool.query("SELECT id,category,description,amount,payment_method AS \"paymentMethod\",reference,expense_date AS \"expenseDate\" FROM gym_expenses WHERE expense_date >= $1::date AND expense_date < $2::date ORDER BY expense_date DESC,id DESC",[range.start,range.end]),
-        pool.query("SELECT p.id,p.member_id AS \"memberId\",m.name AS \"memberName\",p.amount,p.method,p.reference,(p.paid_at AT TIME ZONE 'Africa/Nairobi')::date::text AS date,COALESCE(p.registration_month,TO_CHAR(m.membership_start_date,'YYYY-MM')) AS \"registrationMonth\" FROM payments p JOIN members m ON m.member_id=p.member_id WHERE p.payment_type='registration' AND COALESCE(p.registration_month,TO_CHAR(m.membership_start_date,'YYYY-MM'))=$3 ORDER BY p.paid_at DESC,p.id DESC",[range.start,range.end,range.month]),
-        pool.query("SELECT COUNT(*)::int AS sales,COALESCE(SUM(total_amount),0)::numeric(12,2) AS revenue,COALESCE(SUM(total_cost),0)::numeric(12,2) AS cost FROM shop_sales WHERE (sold_at AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (sold_at AT TIME ZONE 'Africa/Nairobi')::date < $2::date",[range.start,range.end]),
-        pool.query("SELECT COALESCE(SUM(total_cost),0)::numeric(12,2) AS total FROM shop_stock_movements WHERE movement_type='purchase' AND (moved_at AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (moved_at AT TIME ZONE 'Africa/Nairobi')::date < $2::date",[range.start,range.end])
+        `),
+        pool.query(`SELECT category,COUNT(*)::int AS entries,SUM(amount)::numeric(12,2) AS total FROM gym_expenses WHERE expense_date >= ${startDate} AND expense_date < ${endDate} GROUP BY category ORDER BY category`),
+        pool.query(`SELECT id,category,description,amount,payment_method AS "paymentMethod",reference,expense_date AS "expenseDate" FROM gym_expenses WHERE expense_date >= ${startDate} AND expense_date < ${endDate} ORDER BY expense_date DESC,id DESC`),
+        pool.query(`SELECT p.id,p.member_id AS "memberId",m.name AS "memberName",p.amount,p.method,p.reference,(p.paid_at AT TIME ZONE 'Africa/Nairobi')::date::text AS date,COALESCE(p.registration_month,TO_CHAR(m.membership_start_date,'YYYY-MM')) AS "registrationMonth"
+          FROM payments p JOIN members m ON m.member_id=p.member_id WHERE p.payment_type='registration'
+          AND COALESCE(p.registration_month,TO_CHAR(m.membership_start_date,'YYYY-MM'))=${reportMonth} ORDER BY p.paid_at DESC,p.id DESC`),
+        pool.query(`SELECT COUNT(*)::int AS sales,COALESCE(SUM(total_amount),0)::numeric(12,2) AS revenue,COALESCE(SUM(total_cost),0)::numeric(12,2) AS cost FROM shop_sales
+          WHERE (sold_at AT TIME ZONE 'Africa/Nairobi')::date >= ${startDate} AND (sold_at AT TIME ZONE 'Africa/Nairobi')::date < ${endDate}`),
+        pool.query(`SELECT COALESCE(SUM(total_cost),0)::numeric(12,2) AS total FROM shop_stock_movements WHERE movement_type='purchase'
+          AND (moved_at AT TIME ZONE 'Africa/Nairobi')::date >= ${startDate} AND (moved_at AT TIME ZONE 'Africa/Nairobi')::date < ${endDate}`)
       ]);
       const sum=rows=>rows.reduce((n,r)=>n+Number(r.total||0),0);
       const daily=sum(income.rows.filter(r=>r.paymentType==="membership"&&r.plan==="Daily"));
