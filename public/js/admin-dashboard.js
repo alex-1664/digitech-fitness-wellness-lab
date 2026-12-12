@@ -110,13 +110,16 @@
   $("memberSearch").addEventListener("input",renderMembers);
   $("statusFilter").addEventListener("change",renderMembers);
   $("mMembershipStartDate").value=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});
-  $("mPlan").addEventListener("change",()=>{$("mMembershipFee").value=({Daily:100,Weekly:600,Monthly:2000})[$("mPlan").value];});
-  $("pSubscriptionMonth").value=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"}).slice(0,7);
+  $("mPlan").addEventListener("change",()=>{$("mMembershipFee").value=({Daily:100,Weekly:600,Monthly:2000})[$("mPlan").value];toggleRegistrationMonth();});
+  const thisMonth=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"}).slice(0,7);
+  $("mSubscriptionMonth").value=thisMonth;$("pSubscriptionMonth").value=thisMonth;
+  function toggleRegistrationMonth(){$("mMonthWrap").classList.toggle("hidden",!($("mPlan").value==="Monthly"&&Number($("mMembershipFee").value)>0));}
+  $("mMembershipFee").addEventListener("input",toggleRegistrationMonth);toggleRegistrationMonth();
   function toggleSubscriptionMonth(){const m=members.find(x=>x.id===$("pMember").value);$("pMonthWrap").classList.toggle("hidden",!($("pType").value==="membership"&&m&&m.plan==="Monthly"));}
   $("pMember").addEventListener("change",toggleSubscriptionMonth);$("pType").addEventListener("change",toggleSubscriptionMonth);
   $("memberForm").addEventListener("submit",async e=>{
     e.preventDefault();const btn=$("saveMemberBtn");btn.disabled=true;btn.textContent="Saving…";
-    const member={name:$("mName").value.trim(),id:$("mId").value.trim(),phone:$("mPhone").value.trim(),weight:Number($("mWeight").value),emergencyName:$("mEmergencyName").value.trim(),emergencyPhone:$("mEmergencyPhone").value.trim(),plan:$("mPlan").value,regFee:Number($("mRegFee").value||0),membershipFee:Number($("mMembershipFee").value||0),membershipStartDate:$("mMembershipStartDate").value};
+    const member={name:$("mName").value.trim(),id:$("mId").value.trim(),phone:$("mPhone").value.trim(),weight:Number($("mWeight").value),emergencyName:$("mEmergencyName").value.trim(),emergencyPhone:$("mEmergencyPhone").value.trim(),plan:$("mPlan").value,regFee:Number($("mRegFee").value||0),membershipFee:Number($("mMembershipFee").value||0),membershipStartDate:$("mMembershipStartDate").value,subscriptionMonth:$("mSubscriptionMonth").value};
     try{const result=await api("/add-member",{method:"POST",body:JSON.stringify(member)});toast(result.message+" "+(result.smsMessage||""));$("memberForm").reset();$("mRegFee").value=400;$("mMembershipFee").value=100;$("mMembershipStartDate").value=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});await refresh();showPage("members");}
     catch(err){toast(err.message);}finally{btn.disabled=false;btn.textContent="Save member";}
   });
