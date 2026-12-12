@@ -67,7 +67,7 @@ function registerFinanceShopRoutes(app,pool,requireAdmin,requireDatabase) {
     let range; try{range=monthBounds(req.query.month);}catch(e){return res.status(400).json({error:e.message});}
     try{
       const [income,attendance,expenses,expenseEntries,registrationEntries,shop,stock]=await Promise.all([
-        pool.query("SELECT payment_type AS \"paymentType\",COALESCE(plan_at_payment,'Unknown') AS plan,COUNT(*)::int AS transactions,COALESCE(SUM(amount),0)::numeric(12,2) AS total FROM payments WHERE (paid_at AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date < $2::date GROUP BY payment_type,plan_at_payment ORDER BY payment_type,plan_at_payment",[range.start,range.end]),
+        pool.query("SELECT payment_type AS \"paymentType\",COALESCE(plan_at_payment,'Unknown') AS plan,COUNT(*)::int AS transactions,COALESCE(SUM(amount),0)::numeric(12,2) AS total FROM payments WHERE ((payment_type='membership' AND plan_at_payment='Monthly' AND COALESCE(subscription_month,TO_CHAR(paid_at AT TIME ZONE 'Africa/Nairobi','YYYY-MM'))=$3) OR ((payment_type<>'membership' OR plan_at_payment<>'Monthly') AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date >= $1::date AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date < $2::date)) GROUP BY payment_type,plan_at_payment ORDER BY payment_type,plan_at_payment",[range.start,range.end,range.month]),
         pool.query(`
           SELECT d.calendar_date::date::text AS date,COALESCE(a.people,0)::int AS attendance,
             COALESCE(p.daily_income,0)::numeric(12,2) AS "dailyIncome",COALESCE(p.payers,0)::int AS "dailyPayers"
