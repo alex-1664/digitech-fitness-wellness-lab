@@ -19,7 +19,7 @@ button{border:0;border-radius:8px;padding:10px 14px;font-weight:bold;cursor:poin
 <div class="field"><label>Selling price (KSh)</label><input id="price" type="number" min="0" step="0.01" required></div>
 <div class="field"><label>Buying cost per item (KSh)</label><input id="costPrice" type="number" min="0" step="0.01" required></div>
 <div class="field full"><label>Sizes (comma-separated)</label><input id="sizes" placeholder="S, M, L, XL, XXL"></div>
-<div class="field full"><label>Product image URL (HTTPS)</label><input id="imageUrl" type="url" placeholder="https://..."></div>
+<div class="field full"><label>Product image — upload from phone or computer</label><input id="imageFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif"><p class="muted">Choose an image from your gallery or camera. JPG, PNG, WEBP or GIF; maximum 3 MB.</p><img id="imagePreview" alt="Product image preview" style="display:none;max-width:180px;max-height:180px;object-fit:contain;border-radius:10px;border:1px solid var(--line)"></div>
 <div class="field full"><label>Description</label><textarea id="description" maxlength="500" placeholder="Product details"></textarea></div>
 <div class="field full"><label><input id="active" type="checkbox" checked style="width:auto"> Available for sale on website</label></div>
 <div class="field full"><div style="display:flex;gap:8px"><button class="primary" type="submit">Save product</button><button class="secondary" type="button" id="cancelEdit">Clear</button></div></div>
