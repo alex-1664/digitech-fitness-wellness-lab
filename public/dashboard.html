@@ -77,13 +77,13 @@ button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange)
 <div class="panel"><h2>Record a payment</h2><form id="paymentForm" class="form-grid">
 <div class="field full"><label>Member</label><select id="pMember" required><option value="">Select member</option></select></div>
 <div class="field"><label>Payment type</label><select id="pType"><option value="membership">Gym membership</option><option value="registration">Registration</option><option value="other">Other</option></select></div>
-<div class="field"><label>Amount (KSh)</label><input id="pAmount" type="number" min="1" required></div>
+<div class="field"><label>Amount (KSh)</label><input id="pAmount" type="number" min="1" required></div><div class="field hidden" id="pMonthWrap"><label>Monthly subscription paid for</label><input id="pSubscriptionMonth" type="month"></div>
 <div class="field"><label>Payment method</label><select id="pMethod"><option>Cash</option><option>M-Pesa</option><option>Bank</option><option>Other</option></select></div>
 <div class="field"><label>Transaction reference (optional)</label><input id="pReference"></div>
 <div class="field full"><button class="primary" type="submit">Save payment</button></div></form><p class="sub">Payment confirmation SMS is sent only when MacraSMS credentials and sender ID are configured.</p></div>
 <div class="panel"><h2>Payment totals</h2><div class="metric" id="paymentTotal">KSh 0</div><div class="metric-note">Payments recorded in the new payment ledger</div><div class="sub" id="paymentCount">0 transactions</div></div>
 </div>
-<div class="panel"><h2>Recent payments</h2><div class="table-wrap"><table><thead><tr><th>Date</th><th>Member</th><th>Type</th><th>Method</th><th>Amount</th><th>Reference</th></tr></thead><tbody id="paymentsBody"></tbody></table></div></div>
+<div class="panel"><h2>Recent payments</h2><div class="table-wrap"><table><thead><tr><th>Date</th><th>Member</th><th>Type</th><th>Month covered</th><th>Method</th><th>Amount</th><th>Reference</th><th>Receipt</th></tr></thead><tbody id="paymentsBody"></tbody></table></div></div>
 </section>
 <section class="section" id="page-attendance">
 <div class="grid2">
@@ -102,5 +102,6 @@ button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange)
 <div class="modal hidden" id="editModal"><div class="modal-box"><div class="modal-head"><h2>Edit member</h2><button class="secondary" id="closeEdit">Close</button></div><form id="editForm" class="form-grid"><input type="hidden" id="eId"><div class="field"><label>Name</label><input id="eName" required></div><div class="field"><label>Phone</label><input id="ePhone" required></div><div class="field"><label>Emergency name</label><input id="eEmergencyName" required></div><div class="field"><label>Emergency phone</label><input id="eEmergencyPhone" required></div><div class="field"><label>Weight kg</label><input id="eWeight" type="number" step="0.1" required></div><div class="field"><label>Plan</label><select id="ePlan"><option>Daily</option><option>Weekly</option><option>Monthly</option></select></div><div class="field"><label>Registration fee</label><input id="eRegFee" type="number" min="0"></div><div class="field"><label>Membership start date</label><input id="eMembershipStartDate" type="date" required></div><div class="field"><label>Membership fee</label><input id="eMembershipFee" type="number" min="0"></div><div class="field full"><button class="primary" type="submit">Update member</button></div></form></div></div>
 <div id="toast"></div>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>\n<script src="js/admin-dashboard.js?v=2"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>\n<script src="js/admin-dashboard.js?v=3"></script>
 </body></html>
