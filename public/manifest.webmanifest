@@ -1,0 +1,13 @@
+{
+  "name": "DigiTech Fitness & Wellness Gym",
+  "short_name": "DigiTech",
+  "description": "DigiTech Fitness member portal",
+  "start_url": "/member-login.html",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fffaf6",
+  "theme_color": "#f47721",
+  "icons": [
+    { "src": "/icons/digitech.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
