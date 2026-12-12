@@ -1,6 +1,6 @@
 (() => {
   const $ = id => document.getElementById(id);
-  let members = [], payments = [], attendance = [];
+  let members = [], payments = [], attendance = [], brandLogo = "";
   const money = n => "KSh " + Number(n || 0).toLocaleString("en-KE");
   const dateOnly = value => value ? new Date(value).toLocaleDateString("en-KE") : "—";
   const safe = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -67,7 +67,8 @@
   function renderPayments(){
     $("paymentTotal").textContent=money(payments.reduce((n,p)=>n+Number(p.amount||0),0));
     $("paymentCount").textContent=payments.length+" transactions";
-    $("paymentsBody").innerHTML=payments.map(p=>'<tr><td>'+dateOnly(p.paidAt)+'</td><td>'+safe(p.name)+'</td><td>'+safe(p.paymentType)+'</td><td>'+safe(p.method)+'</td><td>'+money(p.amount)+'</td><td>'+safe(p.reference||"—")+'</td></tr>').join("")||'<tr><td colspan="6" class="empty">No payments recorded yet.</td></tr>';
+    $("paymentsBody").innerHTML=payments.map(p=>'<tr><td>'+dateOnly(p.paidAt)+'</td><td>'+safe(p.name)+'</td><td>'+safe(p.paymentType)+'</td><td>'+safe(p.subscriptionMonth||"—")+'</td><td>'+safe(p.method)+'</td><td>'+money(p.amount)+'</td><td>'+safe(p.reference||"—")+'</td><td><button class="secondary download-receipt" data-id="'+safe(p.id)+'">Download</button></td></tr>').join("")||'<tr><td colspan="8" class="empty">No payments recorded yet.</td></tr>';
+    $("paymentsBody").querySelectorAll(".download-receipt").forEach(b=>b.addEventListener("click",()=>{const p=payments.find(x=>String(x.id)===b.dataset.id);if(p)downloadReceipt(p);}));
   }
   function renderAttendance(){
     const todayKey=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});
@@ -79,6 +80,28 @@
     const visible=members.filter(m=>[m.name,m.id].some(v=>String(v||"").toLowerCase().includes(q)));
     $("attendanceChecklistBody").innerHTML=visible.map(m=>'<tr><td><input type="checkbox" class="attendance-pick" value="'+safe(m.id)+'" '+(present.has(m.id)?'disabled':'')+'></td><td>'+safe(m.name)+'</td><td>'+safe(m.id)+'</td><td>'+safe(m.plan)+'</td><td>'+(present.has(m.id)?'<span class="badge">Present</span>':'<span class="badge warn">Not marked</span>')+'</td></tr>').join("")||'<tr><td colspan="5" class="empty">No matching members.</td></tr>';
   }
+  async function downloadReceipt(p){
+    if(!window.jspdf||!window.jspdf.jsPDF){toast("Receipt PDF tool is still loading. Refresh and try again.");return;}
+    const {jsPDF}=window.jspdf,doc=new jsPDF({unit:"mm",format:"a5"});
+    const orange=[244,119,33],ink=[32,39,53],muted=[105,115,134],line=[229,232,238];
+    doc.setFillColor(...ink);doc.rect(0,0,148,43,"F");
+    if(brandLogo){try{let logo=brandLogo,format=logo.startsWith("data:image/jpeg")?"JPEG":"PNG";if(logo.startsWith("data:image/webp")){const img=new Image();img.src=logo;await new Promise((ok,fail)=>{img.onload=ok;img.onerror=fail;});const canvas=document.createElement("canvas");canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;canvas.getContext("2d").drawImage(img,0,0);logo=canvas.toDataURL("image/png");format="PNG";}doc.addImage(logo,format,9,8,25,25);}catch(e){}}
+    doc.setTextColor(255,255,255);doc.setFont("helvetica","bold");doc.setFontSize(15);doc.text("DigiTech Fitness & Wellness Gym",brandLogo?39:10,15);
+    doc.setFont("helvetica","normal");doc.setFontSize(9);doc.text("Where Sweat Writes Success — Grind. Grow. Glow.",brandLogo?39:10,22);
+    doc.setTextColor(...orange);doc.setFont("helvetica","bold");doc.setFontSize(11);doc.text("OFFICIAL PAYMENT RECEIPT",10,54);
+    doc.setTextColor(...muted);doc.setFont("helvetica","normal");doc.setFontSize(8);doc.text("Receipt No: DG-"+String(p.id).padStart(6,"0"),138,54,{align:"right"});
+    doc.setDrawColor(...line);doc.line(10,59,138,59);
+    const rows=[["Member name",p.name||"—"],["Member ID",p.memberId||"—"],["Phone",p.phone||"—"],["Payment date",p.paidAt?new Date(p.paidAt).toLocaleString("en-KE",{timeZone:"Africa/Nairobi"}):"—"],["Payment for",p.paymentType==="membership"?"Gym membership":String(p.paymentType||"").toUpperCase()],["Membership plan",p.planAtPayment||"—"],["Month covered",p.subscriptionMonth?new Date(p.subscriptionMonth+"-01T00:00:00").toLocaleDateString("en-KE",{month:"long",year:"numeric"}):"Not applicable"],["Payment method",p.method||"—"],["Transaction reference",p.reference||"—"]];
+    let y=69;doc.setFontSize(9);
+    rows.forEach((row,i)=>{doc.setTextColor(...muted);doc.setFont("helvetica","normal");doc.text(row[0],12,y);doc.setTextColor(...ink);doc.setFont("helvetica","bold");doc.text(String(row[1]),136,y,{align:"right",maxWidth:88});y+=10;if(i<rows.length-1){doc.setDrawColor(...line);doc.line(12,y-5,136,y-5);}});
+    doc.setFillColor(255,246,238);doc.roundedRect(10,y+1,128,20,3,3,"F");
+    doc.setTextColor(...muted);doc.setFont("helvetica","bold");doc.setFontSize(9);doc.text("AMOUNT PAID",16,y+9);
+    doc.setTextColor(...orange);doc.setFontSize(17);doc.text(money(p.amount),132,y+15,{align:"right"});
+    doc.setTextColor(...ink);doc.setFont("helvetica","bold");doc.setFontSize(10);doc.text("Welcome to DigiTech Fitness & Wellness Gym",74,196,{align:"center"});
+    doc.setTextColor(...muted);doc.setFont("helvetica","normal");doc.setFontSize(8);doc.text("Thank you for choosing us. Keep moving. Keep growing.",74,202,{align:"center"});
+    doc.save("DigiTech-Receipt-"+String(p.id)+".pdf");
+  }
+  async function loadReceiptBranding(){try{const r=await fetch("/api/site-settings");if(r.ok){const s=await r.json();brandLogo=s.logo||"";}}catch(e){}}
   async function refresh(){
     const results=await Promise.all([api("/api/members"),api("/api/payments"),api("/api/attendance")]);
     members=results[0];payments=results[1];attendance=results[2];
@@ -88,6 +111,9 @@
   $("statusFilter").addEventListener("change",renderMembers);
   $("mMembershipStartDate").value=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});
   $("mPlan").addEventListener("change",()=>{$("mMembershipFee").value=({Daily:100,Weekly:600,Monthly:2000})[$("mPlan").value];});
+  $("pSubscriptionMonth").value=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"}).slice(0,7);
+  function toggleSubscriptionMonth(){const m=members.find(x=>x.id===$("pMember").value);$("pMonthWrap").classList.toggle("hidden",!($("pType").value==="membership"&&m&&m.plan==="Monthly"));}
+  $("pMember").addEventListener("change",toggleSubscriptionMonth);$("pType").addEventListener("change",toggleSubscriptionMonth);
   $("memberForm").addEventListener("submit",async e=>{
     e.preventDefault();const btn=$("saveMemberBtn");btn.disabled=true;btn.textContent="Saving…";
     const member={name:$("mName").value.trim(),id:$("mId").value.trim(),phone:$("mPhone").value.trim(),weight:Number($("mWeight").value),emergencyName:$("mEmergencyName").value.trim(),emergencyPhone:$("mEmergencyPhone").value.trim(),plan:$("mPlan").value,regFee:Number($("mRegFee").value||0),membershipFee:Number($("mMembershipFee").value||0),membershipStartDate:$("mMembershipStartDate").value};
@@ -111,11 +137,11 @@
   $("paymentForm").addEventListener("submit",async e=>{
     e.preventDefault();
     try{
-      const memberId=$("pMember").value, amount=Number($("pAmount").value), paymentType=$("pType").value, method=$("pMethod").value;
+      const memberId=$("pMember").value, amount=Number($("pAmount").value), paymentType=$("pType").value, method=$("pMethod").value, member=members.find(m=>m.id===memberId), subscriptionMonth=$("pSubscriptionMonth").value;
+      if(paymentType==="membership"&&member?.plan==="Monthly"&&!subscriptionMonth)throw new Error("Select the month this monthly subscription covers.");
       if(method==="M-Pesa"){
-        const member=members.find(m=>m.id===memberId);
         if(!member) throw new Error("Select a member first.");
-        const result=await api("/api/mpesa/stkpush",{method:"POST",body:JSON.stringify({memberId,amount,paymentType,phone:member.phone})});
+        const result=await api("/api/mpesa/stkpush",{method:"POST",body:JSON.stringify({memberId,amount,paymentType,phone:member.phone,subscriptionMonth})});
         toast(result.message);
         $("pReference").value=result.reference;
         for(let attempt=0;attempt<12;attempt++){
@@ -127,7 +153,7 @@
         toast("Payment is still pending. Check the transaction reference in the payment screen shortly.");
         return;
       }
-      const result=await api("/api/payments",{method:"POST",body:JSON.stringify({memberId,amount,paymentType,method,reference:$("pReference").value.trim()})});
+      const result=await api("/api/payments",{method:"POST",body:JSON.stringify({memberId,amount,paymentType,method,reference:$("pReference").value.trim(),subscriptionMonth})});
       $("paymentForm").reset();await refresh();toast(result.message+" "+(result.smsMessage||""));
     }catch(err){toast(err.message);}
   });
@@ -177,5 +203,6 @@
   }
   $("exportMembers").addEventListener("click",()=>downloadCSV("digitech-members.csv",[["Name","Member ID","Phone","Emergency Contact","Emergency Phone","Weight kg","Plan","Registration Fee","Membership Fee","Registration Date","Expiry"],...members.map(m=>[m.name,m.id,m.phone,m.emergencyName,m.emergencyPhone,m.weight,m.plan,m.regFee,m.membershipFee,m.regDate,m.expiresOn])]));
   $("exportPayments").addEventListener("click",()=>downloadCSV("digitech-payments.csv",[["Date","Member","Member ID","Amount","Type","Method","Reference"],...payments.map(p=>[p.paidAt,p.name,p.memberId,p.amount,p.paymentType,p.method,p.reference])]));
+  loadReceiptBranding();
   refresh().catch(err=>{toast(err.message);$("statusSummary").textContent="Dashboard data could not load. Check database connection and refresh.";});
 })();
