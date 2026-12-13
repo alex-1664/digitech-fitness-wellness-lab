@@ -419,12 +419,20 @@ app.put("/update-member/:id", requireAdmin, requireDatabase, async (req, res) =>
   let m;
   try { m = normalizeMember({ ...req.body, id: req.params.id }); }
   catch (error) { return res.status(400).json({ error: error.message }); }
+  const weightDate=String(req.body.weightDate||new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"}));
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(weightDate)||Number.isNaN(Date.parse(weightDate+"T00:00:00Z"))) return res.status(400).json({error:"Choose a valid weight measurement date."});
   try {
     const result = await pool.query(
-      `UPDATE members SET name=$2,phone=$3,gender=$4,emergency_name=$5,emergency_phone=$6,weight=$7,plan=$8,
+      `UPDATE members SET name=$2,phone=$3,gender=$4,emergency_name=$5,emergency_phone=$6,weight=$7,
+       weights=CASE WHEN weight IS DISTINCT FROM $7::numeric THEN
+         (SELECT COALESCE(jsonb_agg(item ORDER BY item->>'date'),'[]'::jsonb) FROM (
+           SELECT hist.item FROM jsonb_array_elements(COALESCE(weights,'[]'::jsonb)) AS hist(item) WHERE hist.item->>'date' <> $19::text
+           UNION ALL SELECT jsonb_build_object('date',$19::text,'weight',$7::numeric)
+         ) history)
+       ELSE weights END,plan=$8,
        registration_fee=$9,membership_fee=$10,membership_start_date=$11::date,expires_on=CASE WHEN $10::numeric > 0 THEN $11::date + CASE $8::text WHEN 'Daily' THEN 1 WHEN 'Weekly' THEN 7 ELSE 30 END ELSE NULL END,photo=COALESCE($12,photo),medical_condition_status=$13,medical_conditions=$14::jsonb,medical_condition_details=$15,medication_status=$16,injuries=$17,fitness_goals=$18,updated_at=NOW()
        WHERE member_id=$1 RETURNING *`,
-      [m.id,m.name,m.phone,m.gender,m.emergencyName,m.emergencyPhone,m.weight,m.plan,m.regFee,m.membershipFee,m.membershipStartDate,m.photo || null,m.medicalConditionStatus,JSON.stringify(m.medicalConditions),m.medicalConditionDetails,m.medicationStatus,m.injuries,JSON.stringify(m.fitnessGoals)]
+      [m.id,m.name,m.phone,m.gender,m.emergencyName,m.emergencyPhone,m.weight,m.plan,m.regFee,m.membershipFee,m.membershipStartDate,m.photo || null,m.medicalConditionStatus,JSON.stringify(m.medicalConditions),m.medicalConditionDetails,m.medicationStatus,m.injuries,JSON.stringify(m.fitnessGoals),weightDate]
     );
     if (!result.rowCount) return res.status(404).json({ error: "Member not found." });
     res.json({ message: "Member updated.", member: toMember(result.rows[0]) });
