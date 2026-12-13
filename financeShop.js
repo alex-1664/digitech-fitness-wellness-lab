@@ -199,7 +199,7 @@ function registerFinanceShopRoutes(app,pool,requireAdmin,requireDatabase) {
       for(const line of lines.rows){
         const p=await c.query("SELECT * FROM shop_products WHERE id=$1 AND active=TRUE FOR UPDATE",[line.product_id]);
         if(!p.rowCount||Number(p.rows[0].stock_qty)<Number(line.quantity))throw new Error("Insufficient stock for "+line.product_name+". Update stock before confirming.");
-        const price=Number(p.rows[0].price),unitCost=Number(p.rows[0].cost_price),qty=Number(line.quantity);
+        const price=Number(line.unit_price),unitCost=Number(p.rows[0].cost_price),qty=Number(line.quantity);
         total+=price*qty;cost+=unitCost*qty;chosen.push({p:p.rows[0],qty,price,unitCost});
       }
       const sale=await c.query("INSERT INTO shop_sales(customer_name,customer_phone,total_amount,total_cost,payment_method,reference,source) VALUES($1,$2,$3,$4,$5,$6,'website') RETURNING id",
