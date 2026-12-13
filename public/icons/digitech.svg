@@ -1,1 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1024 1024" width="1024" height="1024"><rect width="1024" height="1024" rx="180" fill="#ffffff"/><image x="0" y="0" width="1024" height="1024" preserveAspectRatio="xMidYMid meet" xlink:href="data:image/jpeg;base64,IMAGE_DATA_PLACEHOLDER"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<defs><linearGradient id="blue" x2="1" y2="1"><stop stop-color="#22c8f4"/><stop offset="1" stop-color="#0756d8"/></linearGradient><linearGradient id="orange" x2="1"><stop stop-color="#ffb21b"/><stop offset="1" stop-color="#f47700"/></linearGradient></defs>
+<rect width="512" height="512" rx="82" fill="#fff"/>
+<path d="M25 284Q118 365 248 300Q368 240 489 137Q452 274 300 350Q138 429 25 284Z" fill="url(#blue)"/>
+<path d="M27 279Q132 356 253 291Q364 231 477 147Q427 284 286 345Q137 407 27 279Z" fill="none" stroke="url(#orange)" stroke-width="13"/>
+<g fill="#07101c">
+<circle cx="190" cy="112" r="42"/><path d="M153 111Q150 69 190 68Q231 70 228 111L218 135L205 151L176 151L160 132Z"/>
+<path d="M143 166Q190 140 236 166L265 270L224 307L144 282L116 217Z"/>
+<circle cx="319" cy="112" r="41"/><path d="M280 111Q280 69 319 68Q359 69 359 111L348 135L333 151L306 151L290 132Z"/>
+<path d="M275 166Q319 140 363 166L394 270L350 307L274 282L250 217Z"/>
+</g>
+<path d="M82 217L118 217L140 237L166 237M365 218L403 218L428 198L454 198" fill="none" stroke="#079bd9" stroke-width="7" stroke-linecap="round"/>
+<rect x="40" y="346" width="432" height="105" rx="9" fill="#07101c"/>
+<text x="256" y="414" text-anchor="middle" font-family="Arial,sans-serif" font-size="65" font-weight="900" letter-spacing="-3" fill="#fff">DIGI<tspan fill="url(#blue)">TECH</tspan></text>
+<text x="256" y="444" text-anchor="middle" font-family="Arial,sans-serif" font-size="22" font-weight="900" letter-spacing="2" fill="#fff">FITNESS LAB</text>
+<path d="M136 461H376L256 495Z" fill="#07101c"/><text x="256" y="480" text-anchor="middle" font-family="Arial,sans-serif" font-size="14" font-weight="900" letter-spacing="1" fill="#fff">ISHIARA BRANCH</text>
+</svg>
