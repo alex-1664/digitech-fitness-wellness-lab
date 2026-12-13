@@ -181,7 +181,7 @@
   wireExclusivePair("eMedicationStatus");
   ["m","e"].forEach(prefix=>document.querySelectorAll('input[name="'+prefix+'MedicalConditions"]').forEach(box=>box.addEventListener("change",()=>{if(box.checked)setChoice(prefix+"MedicalConditionStatus","Yes");})));
   $("mMembershipStartDate").value=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});
-  $("mPlan").addEventListener("change",()=>{$("mMembershipFee").value=({Daily:100,Weekly:600,Monthly:2000})[$("mPlan").value];toggleRegistrationMonth();});
+  $("mPlan").addEventListener("change",()=>{$("mMembershipFee").value=({Daily:100,Weekly:550,Monthly:2000})[$("mPlan").value];toggleRegistrationMonth();});
   const thisMonth=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"}).slice(0,7);
   $("mSubscriptionMonth").value=thisMonth;$("pSubscriptionMonth").value=thisMonth;
   function toggleRegistrationMonth(){$("mMonthWrap").classList.toggle("hidden",!($("mPlan").value==="Monthly"&&Number($("mMembershipFee").value)>0));}
