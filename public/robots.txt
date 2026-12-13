@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /dashboard.html
+Disallow: /login.html
+Disallow: /member-login.html
+Disallow: /member.html
+Disallow: /api/
+Sitemap: https://digitech-fitness-wellness-lab-2.onrender.com/sitemap.xml
