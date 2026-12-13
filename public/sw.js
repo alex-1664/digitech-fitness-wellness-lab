@@ -1,4 +1,4 @@
-const CACHE="digitech-app-shell-v2";
+const CACHE="digitech-app-shell-v3";
 const ASSETS=[
   "/",
   "/login.html",
