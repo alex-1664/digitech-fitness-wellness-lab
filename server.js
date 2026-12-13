@@ -451,7 +451,7 @@ app.post("/update-weight/:id", requireAdmin, requireDatabase, async (req, res) =
   const date = String(req.body && req.body.date || new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"}));
   const today = new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});
   if (!Number.isFinite(weight) || weight <= 0 || weight > 500) return res.status(400).json({ error: "Enter a valid weight between 1 and 500 kg." });
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || Number.isNaN(Date.parse(date+"T00:00:00Z")) || date > today) return res.status(400).json({ error: "Enter a valid measurement date. Future dates are not allowed." });
+  if (!/^\d{4}-\\d{2}-\\d{2}$/.test(date) || Number.isNaN(Date.parse(date+"T00:00:00Z")) || date > today) return res.status(400).json({ error: "Enter a valid measurement date. Future dates are not allowed." });
   try {
     const result = await pool.query(
       `UPDATE members SET weight=$2,
