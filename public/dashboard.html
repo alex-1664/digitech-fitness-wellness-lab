@@ -4,9 +4,9 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DigiTech Gym Admin Dashboard</title>
 <style>
-:root{--orange:#f47721;--ink:#202735;--muted:#687386;--line:#e7eaf0;--bg:#f5f6f8}
+:root{--orange:#f47721;--ink:#123B70;--muted:#687386;--line:#e7eaf0;--bg:#f5f6f8}
 *{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:var(--bg);color:var(--ink)}
-.app{min-height:100vh;display:grid;grid-template-columns:245px 1fr}.side{background:#202735;color:white;padding:22px 16px;display:flex;flex-direction:column;gap:18px}
+.app{min-height:100vh;display:grid;grid-template-columns:245px 1fr}.side{background:#123B70;color:white;padding:22px 16px;display:flex;flex-direction:column;gap:18px}
 .brand{font-weight:800;font-size:18px;line-height:1.35;display:flex;align-items:center;gap:10px}.brand-logo{width:58px;height:58px;object-fit:contain;flex:none}.brand small{display:block;color:#ffbd8a;font-size:11px;font-weight:500;margin-top:5px}
 nav{display:grid;gap:7px}nav button{background:transparent;color:#dbe0e8;text-align:left;padding:12px;border-radius:9px;font-size:14px}nav button.active,nav button:hover{background:var(--orange);color:white}
 .side-foot{margin-top:auto;color:#aeb6c3;font-size:12px;line-height:1.5}
@@ -20,7 +20,7 @@ button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange)
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:15px}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.field label{display:block;font-size:12px;color:var(--muted);margin:0 0 6px}.field.full{grid-column:1/-1}.actions{display:flex;gap:8px;flex-wrap:wrap}.section{display:none}.section.active{display:block}.notice{padding:11px 13px;background:#fff8ed;border:1px solid #ffe0bd;border-radius:9px;color:#81501d;font-size:13px;margin-bottom:14px}
 .empty{padding:28px;text-align:center;color:var(--muted)}.hidden{display:none!important}
 .modal{position:fixed;inset:0;background:#12172299;display:flex;align-items:center;justify-content:center;padding:15px;z-index:5}.modal-box{background:white;width:min(650px,100%);max-height:92vh;overflow:auto;border-radius:15px;padding:22px}.modal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}.modal-head h2{margin:0;font-size:19px}
-#toast{position:fixed;bottom:18px;right:18px;background:#202735;color:white;padding:13px 17px;border-radius:9px;display:none;max-width:90vw;z-index:8}
+#toast{position:fixed;bottom:18px;right:18px;background:#123B70;color:white;padding:13px 17px;border-radius:9px;display:none;max-width:90vw;z-index:8}
 @media(max-width:900px){.app{grid-template-columns:1fr}.side{padding:14px}.brand{font-size:16px}nav{display:flex;overflow:auto}nav button{white-space:nowrap;padding:10px}.side-foot{display:none}main{padding:16px}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.top{align-items:flex-start;flex-direction:column}.top h1{font-size:22px}.grid2,.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}.cards{gap:9px}.card{padding:13px}.metric{font-size:21px}}
 .health-box{border:1px solid var(--line);border-radius:10px;padding:14px;margin:4px 0;background:#fff}
@@ -32,6 +32,7 @@ button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange)
 .field textarea{padding:11px;border:1px solid var(--line);border-radius:8px;width:100%;font-size:14px;font-family:Arial,sans-serif;min-height:74px;resize:vertical}
 @media(max-width:560px){.check-grid{grid-template-columns:1fr}}
 </style>
+<link rel="stylesheet" href="/css/digitech-theme.css?v=1">
 </head>
 <body>
 <div class="app">
@@ -41,6 +42,7 @@ button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange)
 <button class="active" data-page="overview">▦ &nbsp; Overview</button>
 <button data-page="website">🌐 &nbsp; Website visitors</button>
 <button data-page="members">♙ &nbsp; Members</button>
+<button data-page="weights">📈 &nbsp; Weight progress</button>
 <button data-page="register">＋ &nbsp; New registration</button>
 <button data-page="payments">KSh &nbsp; Payments</button>
 <button data-page="receipts">🧾 &nbsp; Receipts centre</button>
@@ -84,6 +86,27 @@ button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange)
 </section>
 <section class="section" id="page-members">
 <div class="panel"><h2>Member directory</h2><div class="toolbar"><input id="memberSearch" placeholder="Search name, member ID or phone"><select id="statusFilter"><option value="">All statuses</option><option value="active">Active</option><option value="expired">Expired</option></select><button class="primary" data-go="register">＋ Register member</button></div><div class="table-wrap"><table><thead><tr><th>Name</th><th>Member ID</th><th>Phone</th><th>Gender</th><th>Plan</th><th>Weight</th><th>Expiry</th><th>Status</th><th>Actions</th></tr></thead><tbody id="membersBody"></tbody></table></div></div>
+</section>
+<section class="section" id="page-weights">
+<div class="cards">
+<div class="card"><div class="metric-label">Members with weight-loss goal</div><div class="metric" id="weightLossMembers">0</div><div class="metric-note">Members working towards weight loss</div></div>
+<div class="card"><div class="metric-label">Members with weight records</div><div class="metric" id="weightTrackedMembers">0</div><div class="metric-note">At least one measurement recorded</div></div>
+<div class="card"><div class="metric-label">Total weight lost recorded</div><div class="metric" id="weightLostTotal">0.0 kg</div><div class="metric-note">Combined loss for weight-loss members with multiple readings</div></div>
+<div class="card"><div class="metric-label">Tracking reminder</div><div class="metric" style="font-size:17px">Measure consistently</div><div class="metric-note">Use similar conditions and the same scale where possible</div></div>
+</div>
+<div class="panel"><h2>📈 Record member weight</h2><p class="sub">Add a dated measurement for any member. Previous readings are retained.</p>
+<form id="weightForm" class="form-grid">
+<div class="field"><label>Member</label><select id="wMember" required><option value="">Select member</option></select></div>
+<div class="field"><label>Weight (kg)</label><input id="wValue" type="number" min="1" max="500" step="0.1" placeholder="e.g. 64.5" required></div>
+<div class="field"><label>Measurement date</label><input id="wDate" type="date" required></div>
+<div class="field full actions"><button class="primary" id="saveWeightBtn" type="submit">Save weight record</button></div>
+</form></div>
+<div class="panel"><h2>Member-by-member weight progress</h2>
+<div class="toolbar"><input id="weightSearch" placeholder="Search member name or ID"><select id="weightGoalFilter"><option value="all">All members</option><option value="loss">Weight-loss goal only</option></select></div>
+<div class="table-wrap"><table><thead><tr><th>Member</th><th>Fitness goal</th><th>Starting weight</th><th>Latest weight</th><th>Change</th><th>Readings</th><th>Last recorded</th><th>Action</th></tr></thead><tbody id="weightProgressBody"></tbody></table></div>
+<p class="sub">A downward change is shown as weight lost. Weight change alone does not measure overall fitness or health.</p></div>
+<div class="panel"><div class="top" style="margin-bottom:12px"><div><h2 style="margin:0">Individual weight trend</h2><p class="sub">Choose a member to view their recorded measurements.</p></div><div class="field" style="min-width:220px"><label>Member</label><select id="weightChartMember"><option value="">Select member</option></select></div></div>
+<p class="sub" id="weightChartNote">Choose a member with recorded measurements to view their progress chart.</p><canvas id="weightChart" height="145"></canvas></div>
 </section>
 <section class="section" id="page-register">
 <div class="panel"><h2>Register a new member</h2><div class="notice">Registration fee is separate from the gym membership fee. Standard fees: registration KSh 400; daily KSh 100; weekly KSh 550; monthly KSh 2,000.</div>
@@ -204,5 +227,5 @@ button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange)
 <div id="toast"></div>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
-<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>\n<script src="js/admin-dashboard.js?v=5"></script>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>\n<script src="js/admin-dashboard.js?v=6"></script>
 <script>(async()=>{try{const r=await fetch('/api/site-settings');const s=await r.json();if(s.logo){document.querySelectorAll('.brand-logo').forEach(img=>img.src=s.logo);}}catch(e){}})();</script></body></html>
