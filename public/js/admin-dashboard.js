@@ -97,8 +97,8 @@
     if(members.some(m=>m.id===oldMember))$("wMember").value=oldMember;
     const lossMembers=members.filter(m=>(m.fitnessGoals||[]).includes("Weight loss"));
     const tracked=members.filter(m=>weightHistory(m).length>0);
-    const lost=lossMembers.reduce((sum,m)=>{const s=weightStats(m);return sum+(s.change!==null&&s.change>0?s.change:0);},0);
-    $("weightLossMembers").textContent=lossMembers.length;$("weightTrackedMembers").textContent=tracked.length;$("weightLostTotal").textContent=lost.toFixed(1)+" kg";
+    const netChange=lossMembers.reduce((sum,m)=>{const s=weightStats(m);return sum+(s.change===null?0:s.change);},0);
+    $("weightLossMembers").textContent=lossMembers.length;$("weightTrackedMembers").textContent=tracked.length;$("weightLostTotal").textContent=netChange>0?netChange.toFixed(1)+" kg lost":netChange<0?Math.abs(netChange).toFixed(1)+" kg gained":"0.0 kg";
     const q=$("weightSearch").value.trim().toLowerCase(),filter=$("weightGoalFilter").value;
     const rows=members.filter(m=>(filter==="all"||(filter==="loss"&&(m.fitnessGoals||[]).includes("Weight loss")))&&[m.name,m.id].some(v=>String(v||"").toLowerCase().includes(q)));
     $("weightProgressBody").innerHTML=rows.map(m=>{
