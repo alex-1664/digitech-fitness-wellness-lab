@@ -448,18 +448,25 @@ app.delete("/delete-member/:id", requireAdmin, requireDatabase, async (req, res)
 
 app.post("/update-weight/:id", requireAdmin, requireDatabase, async (req, res) => {
   const weight = Number(req.body && req.body.weight);
-  if (!Number.isFinite(weight) || weight <= 0) return res.status(400).json({ error: "Enter a valid weight." });
+  const date = String(req.body && req.body.date || new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"}));
+  const today = new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});
+  if (!Number.isFinite(weight) || weight <= 0 || weight > 500) return res.status(400).json({ error: "Enter a valid weight between 1 and 500 kg." });
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || Number.isNaN(Date.parse(date+"T00:00:00Z")) || date > today) return res.status(400).json({ error: "Enter a valid measurement date. Future dates are not allowed." });
   try {
     const result = await pool.query(
-      `UPDATE members SET weight=$2,weights=weights || $3::jsonb,updated_at=NOW()
+      `UPDATE members SET weight=$2,
+       weights=(SELECT COALESCE(jsonb_agg(item ORDER BY item->>'date'),'[]'::jsonb) FROM (
+         SELECT hist.item FROM jsonb_array_elements(COALESCE(weights,'[]'::jsonb)) AS hist(item) WHERE hist.item->>'date' <> $3
+         UNION ALL SELECT jsonb_build_object('date',$3::text,'weight',$2::numeric)
+       ) history),updated_at=NOW()
        WHERE member_id=$1 RETURNING *`,
-      [req.params.id,weight,JSON.stringify([{ date: req.body.date || new Date().toISOString().slice(0,10), weight }])]
+      [req.params.id,weight,date]
     );
     if (!result.rowCount) return res.status(404).json({ error: "Member not found." });
-    res.json({ message: "Weight updated.", member: toMember(result.rows[0]) });
+    res.json({ message: "Weight record saved.", member: toMember(result.rows[0]) });
   } catch (error) {
     console.error("Weight update failed:", error.message);
-    res.status(500).json({ error: "Could not update weight." });
+    res.status(500).json({ error: "Could not save the weight record." });
   }
 });
 
