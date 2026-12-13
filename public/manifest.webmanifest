@@ -6,8 +6,8 @@
   "start_url": "/member-login.html",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#fffaf6",
-  "theme_color": "#f47721",
+  "background_color": "#ffffff",
+  "theme_color": "#f68b1e",
   "icons": [
     { "src": "/icons/digitech.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
   ]
