@@ -17,7 +17,8 @@ input,select{width:100%;padding:11px;border:1px solid var(--line);border-radius:
 #toast{margin:10px 0;padding:10px;border-radius:8px;display:none;background:#eaf7ee;color:#176b36}
 @media(max-width:760px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.grid{grid-template-columns:1fr}.value{font-size:21px}.top h1{font-size:22px}}
 @media print{header,.no-print,.form-panel{display:none!important}body{background:#fff}.panel,.card{box-shadow:none;break-inside:avoid}main{max-width:none;padding:0}.cards{grid-template-columns:repeat(4,1fr)}}
-</style></head><body>
+</style><link rel="stylesheet" href="/css/digitech-theme.css?v=1">
+</head><body>
 <header><strong>DigiTech Fitness & Wellness Gym · Finance</strong><nav><a href="/dashboard.html">Admin Dashboard</a> &nbsp; | &nbsp; <a href="/shop-admin.html">Gym Shop</a> &nbsp; | &nbsp; <a href="/shop.html" target="_blank">Public Shop</a></nav></header>
 <main>
 <div class="top"><div><h1>Financial management</h1><p>Monthly income, attendance, expenses and shop performance</p></div><div class="actions no-print"><input class="month" id="month" type="month"><button class="secondary" id="refresh">Refresh report</button><button class="primary" id="export">Export Excel (.xlsx)</button><button class="secondary" id="pdfExport">Save PDF</button></div></div>
