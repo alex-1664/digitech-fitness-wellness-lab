@@ -39,6 +39,7 @@ button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange)
 <div class="brand"><img class="brand-logo" src="/icons/digitech.svg" alt="DigiTech main logo"><span>FITNESS &amp; WELLNESS LAB<small>ISHIARA BRANCH</small></span></div>
 <nav>
 <button class="active" data-page="overview">▦ &nbsp; Overview</button>
+<button data-page="website">🌐 &nbsp; Website visitors</button>
 <button data-page="members">♙ &nbsp; Members</button>
 <button data-page="register">＋ &nbsp; New registration</button>
 <button data-page="payments">KSh &nbsp; Payments</button>
@@ -53,6 +54,20 @@ button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange)
 </aside>
 <main>
 <header class="top"><div><h1 id="pageTitle">Dashboard overview</h1><div class="sub" id="todayLabel">DigiTech Fitness & Wellness Lab</div></div><button class="secondary" id="logoutBtn">Log out</button></header>
+<section class="section" id="page-website">
+<div class="cards">
+<div class="card"><div class="metric-label">Visitors · last 30 days</div><div class="metric" id="siteVisitors">—</div><div class="metric-note">Approximate unique browsers</div></div>
+<div class="card"><div class="metric-label">Page views · last 30 days</div><div class="metric" id="siteViews">—</div><div class="metric-note">Total public page visits</div></div>
+<div class="card"><div class="metric-label">Visitors · last 24 hours</div><div class="metric" id="siteVisitors24">—</div><div class="metric-note">Approximate unique browsers</div></div>
+<div class="card"><div class="metric-label">Page views · last 24 hours</div><div class="metric" id="siteViews24">—</div><div class="metric-note">Recent activity</div></div>
+</div>
+<div class="panel"><h2>Daily website traffic · last 7 days</h2><div class="table-wrap"><table><thead><tr><th>Day</th><th>Visitors</th><th>Page views</th></tr></thead><tbody id="siteDays"></tbody></table></div></div>
+<div class="grid2"><div class="panel"><h2>Most visited pages · 30 days</h2><div class="table-wrap"><table><thead><tr><th>Page</th><th>Views</th></tr></thead><tbody id="sitePages"></tbody></table></div></div>
+<div class="panel"><h2>Where visitors came from · 30 days</h2><div class="table-wrap"><table><thead><tr><th>Source</th><th>Visits</th></tr></thead><tbody id="siteSources"></tbody></table></div></div></div>
+<div class="panel"><h2>Devices · 30 days</h2><div class="table-wrap"><table><thead><tr><th>Device</th><th>Visits</th></tr></thead><tbody id="siteDevices"></tbody></table></div></div>
+<div class="notice">Visitor numbers are approximate and based on browsers that allow local storage. No names, phone numbers or precise location are collected by this visitor counter. Google Search Console is separate and is used to see Google search impressions, clicks and search terms.</div>
+<button class="secondary" id="refreshSiteAnalytics">Refresh visitor statistics</button>
+</section>
 <section class="section active" id="page-overview">
 <div class="cards">
 <div class="card"><div class="metric-label">Total registered members</div><div class="metric" id="totalMembers">—</div><div class="metric-note">All member records</div></div>
