@@ -24,7 +24,7 @@
   function showPage(page){
     document.querySelectorAll(".section").forEach(el=>el.classList.toggle("active",el.id==="page-"+page));
     document.querySelectorAll("nav button").forEach(el=>el.classList.toggle("active",el.dataset.page===page));
-    const titles={overview:"Dashboard overview",website:"Website visitors",members:"Member directory",register:"Register a member",payments:"Payments",receipts:"Receipts management centre",attendance:"Attendance register",reports:"Reports"};
+    const titles={overview:"Dashboard overview",website:"Website visitors",members:"Member directory",weights:"Weight progress",register:"Register a member",payments:"Payments",receipts:"Receipts management centre",attendance:"Attendance register",reports:"Reports"};
     $("pageTitle").textContent=titles[page]||"Dashboard";
     if(page==="register") $("mName").focus();
     if(page==="website") loadWebsiteAnalytics().catch(err=>toast(err.message));
@@ -83,7 +83,7 @@
     $("membersBody").querySelectorAll(".delete-member").forEach(b=>b.addEventListener("click",()=>deleteMember(b.dataset.id)));
   }
   function weightHistory(member){
-    return (Array.isArray(member.weights)?member.weights:[]).map(item=>({date:String(item.date||""),weight:Number(item.weight)})).filter(item=>/^\\d{4}-\\d{2}-\\d{2}$/.test(item.date)&&Number.isFinite(item.weight)&&item.weight>0).sort((a,b)=>a.date.localeCompare(b.date));
+    return (Array.isArray(member.weights)?member.weights:[]).map(item=>({date:String(item.date||""),weight:Number(item.weight)})).filter(item=>/^\d{4}-\\d{2}-\\d{2}$/.test(item.date)&&Number.isFinite(item.weight)&&item.weight>0).sort((a,b)=>a.date.localeCompare(b.date));
   }
   function weightStats(member){
     const history=weightHistory(member),first=history[0]||null,latest=history[history.length-1]||null;
@@ -124,7 +124,7 @@
   }
   function populateMemberSelects(){
     const opts='<option value="">Select member</option>'+members.map(m=>'<option value="'+safe(m.id)+'">'+safe(m.name)+' — '+safe(m.id)+'</option>').join("");
-    $("pMember").innerHTML=opts;$("aMember").innerHTML=opts;$("wMember").innerHTML=opts;$("weightChartMember").innerHTML=opts;
+    $("pMember").innerHTML=opts;$("aMember").innerHTML=opts;
   }
   function renderReceipts(){
     const q=($("receiptSearch")?.value||"").trim().toLowerCase(),type=$("receiptTypeFilter")?.value||"",mode=$("receiptModeFilter")?.value||"";
