@@ -28,6 +28,7 @@
     $("pageTitle").textContent=titles[page]||"Dashboard";
     if(page==="register") $("mName").focus();
     if(page==="website") loadWebsiteAnalytics().catch(err=>toast(err.message));
+    if(page==="weights") renderWeightTracker();
   }
   document.querySelectorAll("[data-page]").forEach(btn=>btn.addEventListener("click",()=>showPage(btn.dataset.page)));
   document.querySelectorAll("[data-go]").forEach(btn=>btn.addEventListener("click",()=>showPage(btn.dataset.go)));
@@ -49,7 +50,7 @@
   function isExpired(m){return Boolean(m.expiresOn && new Date(m.expiresOn+"T00:00:00") < new Date(new Date().toISOString().slice(0,10)+"T00:00:00"));}
   function status(m){return isExpired(m)?"Expired":m.expiresOn?"Active":"Expiry not set";}
   function badge(m){return isExpired(m)?'<span class="badge expired">Expired</span>':m.expiresOn?'<span class="badge">Active</span>':'<span class="badge warn">Not set</span>';}
-  let planChart = null, revenueChart = null;
+  let planChart = null, revenueChart = null, weightChart = null;
   function renderCharts(){
     if(!window.Chart) return;
     const planCounts = ["Daily","Weekly","Monthly"].map(plan=>members.filter(m=>m.plan===plan).length);
@@ -81,9 +82,49 @@
     $("membersBody").querySelectorAll(".edit-member").forEach(b=>b.addEventListener("click",()=>openEdit(b.dataset.id)));
     $("membersBody").querySelectorAll(".delete-member").forEach(b=>b.addEventListener("click",()=>deleteMember(b.dataset.id)));
   }
+  function weightHistory(member){
+    return (Array.isArray(member.weights)?member.weights:[]).map(item=>({date:String(item.date||""),weight:Number(item.weight)})).filter(item=>/^\\d{4}-\\d{2}-\\d{2}$/.test(item.date)&&Number.isFinite(item.weight)&&item.weight>0).sort((a,b)=>a.date.localeCompare(b.date));
+  }
+  function weightStats(member){
+    const history=weightHistory(member),first=history[0]||null,latest=history[history.length-1]||null;
+    return {history,first,latest,current:latest?latest.weight:Number(member.weight||0),change:first&&latest?first.weight-latest.weight:null};
+  }
+  function renderWeightTracker(){
+    if(!$("weightProgressBody"))return;
+    const oldMember=$("wMember").value,oldChart=$("weightChartMember").value;
+    const options='<option value="">Select member</option>'+members.map(m=>'<option value="'+safe(m.id)+'">'+safe(m.name)+' — '+safe(m.id)+'</option>').join("");
+    $("wMember").innerHTML=options;$("weightChartMember").innerHTML=options;
+    if(members.some(m=>m.id===oldMember))$("wMember").value=oldMember;
+    const lossMembers=members.filter(m=>(m.fitnessGoals||[]).includes("Weight loss"));
+    const tracked=members.filter(m=>weightHistory(m).length>0);
+    const lost=lossMembers.reduce((sum,m)=>{const s=weightStats(m);return sum+(s.change!==null&&s.change>0?s.change:0);},0);
+    $("weightLossMembers").textContent=lossMembers.length;$("weightTrackedMembers").textContent=tracked.length;$("weightLostTotal").textContent=lost.toFixed(1)+" kg";
+    const q=$("weightSearch").value.trim().toLowerCase(),filter=$("weightGoalFilter").value;
+    const rows=members.filter(m=>(filter==="all"||(filter==="loss"&&(m.fitnessGoals||[]).includes("Weight loss")))&&[m.name,m.id].some(v=>String(v||"").toLowerCase().includes(q)));
+    $("weightProgressBody").innerHTML=rows.map(m=>{
+      const s=weightStats(m),isLoss=(m.fitnessGoals||[]).includes("Weight loss");
+      const change=s.change===null?'<span class="badge warn">No history</span>':s.history.length<2?'<span class="badge warn">Baseline set</span>':s.change>0?'<span class="badge weight-good">↓ '+s.change.toFixed(1)+' kg lost</span>':s.change<0?'<span class="badge weight-warn">↑ '+Math.abs(s.change).toFixed(1)+' kg</span>':'<span class="badge">No change</span>';
+      const goal=isLoss?'<span class="badge weight-loss-goal">Weight loss</span>':safe((m.fitnessGoals||[]).join(", ")||"Not specified");
+      return '<tr><td><b>'+safe(m.name)+'</b><br><small>'+safe(m.id)+'</small></td><td>'+goal+'</td><td>'+(s.first?s.first.weight.toFixed(1)+" kg":"—")+'</td><td>'+s.current.toFixed(1)+' kg</td><td>'+change+'</td><td>'+s.history.length+'</td><td>'+(s.latest?dateOnly(s.latest.date):"—")+'</td><td><button class="secondary view-weight" data-id="'+safe(m.id)+'">View chart</button></td></tr>';
+    }).join("")||'<tr><td colspan="8" class="empty">No matching members.</td></tr>';
+    $("weightProgressBody").querySelectorAll(".view-weight").forEach(b=>b.addEventListener("click",()=>{$("weightChartMember").value=b.dataset.id;renderWeightChart(b.dataset.id);}));
+    if(oldChart&&members.some(m=>m.id===oldChart))$("weightChartMember").value=oldChart;
+    else if(lossMembers.length)$("weightChartMember").value=lossMembers[0].id;
+    else if(members.length)$("weightChartMember").value=members[0].id;
+    renderWeightChart($("weightChartMember").value);
+  }
+  function renderWeightChart(memberId){
+    const member=members.find(m=>m.id===memberId),note=$("weightChartNote"),canvas=$("weightChart");
+    if(!member){note.textContent="Choose a member with recorded measurements to view their progress chart.";if(weightChart){weightChart.destroy();weightChart=null;}return;}
+    const history=weightHistory(member);
+    if(!history.length){note.textContent=member.name+" has no weight history yet. Record the first measurement above to establish a baseline.";if(weightChart){weightChart.destroy();weightChart=null;}return;}
+    note.textContent=member.name+" · "+(member.fitnessGoals||[]).join(", ")+" · "+history.length+" recorded measurement(s).";
+    if(!window.Chart)return;if(weightChart)weightChart.destroy();
+    weightChart=new Chart(canvas,{type:"line",data:{labels:history.map(x=>dateOnly(x.date)),datasets:[{label:"Weight (kg)",data:history.map(x=>x.weight),borderColor:"#F47721",backgroundColor:"rgba(244,119,33,.14)",pointBackgroundColor:"#123B70",pointBorderColor:"#fff",pointRadius:5,fill:true,tension:.3,borderWidth:3}]},options:{responsive:true,plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>ctx.parsed.y.toFixed(1)+" kg"}}},scales:{y:{title:{display:true,text:"Weight (kg)"},beginAtZero:false},x:{title:{display:true,text:"Measurement date"}}}}});
+  }
   function populateMemberSelects(){
     const opts='<option value="">Select member</option>'+members.map(m=>'<option value="'+safe(m.id)+'">'+safe(m.name)+' — '+safe(m.id)+'</option>').join("");
-    $("pMember").innerHTML=opts;$("aMember").innerHTML=opts;
+    $("pMember").innerHTML=opts;$("aMember").innerHTML=opts;$("wMember").innerHTML=opts;$("weightChartMember").innerHTML=opts;
   }
   function renderReceipts(){
     const q=($("receiptSearch")?.value||"").trim().toLowerCase(),type=$("receiptTypeFilter")?.value||"",mode=$("receiptModeFilter")?.value||"";
@@ -184,11 +225,21 @@
   async function refresh(){
     const results=await Promise.all([api("/api/members"),api("/api/payments"),api("/api/attendance")]);
     members=results[0];payments=results[1];attendance=results[2];
-    renderOverview();renderMembers();populateMemberSelects();renderPayments();renderReceipts();renderAttendance();
+    renderOverview();renderMembers();populateMemberSelects();renderWeightTracker();renderPayments();renderReceipts();renderAttendance();
   }
   document.querySelectorAll('input[name="paymentMode"]').forEach(r=>r.addEventListener("change",()=>{if(r.checked) $("pMethod").value=r.value;}));
   $("memberSearch").addEventListener("input",renderMembers);
   $("statusFilter").addEventListener("change",renderMembers);
+  $("weightSearch").addEventListener("input",renderWeightTracker);
+  $("weightGoalFilter").addEventListener("change",renderWeightTracker);
+  $("weightChartMember").addEventListener("change",()=>renderWeightChart($("weightChartMember").value));
+  $("weightForm").addEventListener("submit",async e=>{
+    e.preventDefault();const id=$("wMember").value,weight=Number($("wValue").value),date=$("wDate").value,todayKey=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});
+    if(!id||!Number.isFinite(weight)||weight<=0||weight>500||!date||date>todayKey){toast("Choose a member, enter a valid weight and use today or an earlier date.");return;}
+    const btn=$("saveWeightBtn");btn.disabled=true;btn.textContent="Saving…";
+    try{const result=await api("/update-weight/"+encodeURIComponent(id),{method:"POST",body:JSON.stringify({weight,date})});await refresh();$("wMember").value=id;$("weightChartMember").value=id;renderWeightChart(id);$("wValue").value="";toast(result.message||"Weight record saved.");}
+    catch(err){toast(err.message);}finally{btn.disabled=false;btn.textContent="Save weight record";}
+  });
   wireExclusivePair("mMedicalConditionStatus",value=>{if(value==="No"){setCheckedValues("mMedicalConditions",[]);$("mMedicalConditionDetails").value="";}});
   wireExclusivePair("mMedicationStatus");
   wireExclusivePair("eMedicalConditionStatus",value=>{if(value==="No"){setCheckedValues("eMedicalConditions",[]);$("eMedicalConditionDetails").value="";}});
@@ -306,5 +357,6 @@
   $("exportPayments").addEventListener("click",()=>downloadCSV("digitech-payments.csv",[["Date","Member","Member ID","Amount","Type","Method","Reference"],...payments.map(p=>[p.paidAt,p.name,p.memberId,p.amount,p.paymentType,p.method,p.reference])]));
   $("pPaidAt").value=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});
   loadReceiptBranding();
+  $("wDate").value=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});
   refresh().catch(err=>{toast(err.message);$("statusSummary").textContent="Dashboard data could not load. Check database connection and refresh.";});
 })();
