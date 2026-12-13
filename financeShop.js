@@ -62,6 +62,24 @@ async function initializeFinanceShop(pool) {
   await pool.query("CREATE INDEX IF NOT EXISTS gym_expenses_date_idx ON gym_expenses(expense_date)");
   await pool.query("CREATE INDEX IF NOT EXISTS shop_sales_date_idx ON shop_sales(sold_at)");
   await pool.query("CREATE INDEX IF NOT EXISTS shop_stock_product_idx ON shop_stock_movements(product_id,moved_at)");
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS shop_orders (
+      id BIGSERIAL PRIMARY KEY, customer_name TEXT NOT NULL, customer_phone TEXT NOT NULL,
+      fulfilment TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '',
+      total_amount NUMERIC(12,2) NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'pending'
+        CHECK(status IN ('pending','confirmed','cancelled')),
+      sale_id BIGINT UNIQUE REFERENCES shop_sales(id), created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS shop_order_items (
+      id BIGSERIAL PRIMARY KEY, order_id BIGINT NOT NULL REFERENCES shop_orders(id) ON DELETE CASCADE,
+      product_id BIGINT NOT NULL REFERENCES shop_products(id) ON DELETE RESTRICT,
+      product_name TEXT NOT NULL, quantity INTEGER NOT NULL CHECK(quantity>0),
+      unit_price NUMERIC(12,2) NOT NULL
+    )`);
+  await pool.query("CREATE INDEX IF NOT EXISTS shop_orders_status_created_idx ON shop_orders(status,created_at DESC)");
+
 
   await pool.query("ALTER TABLE gym_expenses ADD COLUMN IF NOT EXISTS stock_movement_id BIGINT UNIQUE REFERENCES shop_stock_movements(id)");
   await pool.query("INSERT INTO gym_expenses(category,description,amount,payment_method,reference,expense_date,stock_movement_id) SELECT 'Stock purchases','Stock purchase: '||p.name||' ('||m.quantity||' units)',m.total_cost,m.payment_method,m.reference,(m.moved_at AT TIME ZONE 'Africa/Nairobi')::date,m.id FROM shop_stock_movements m JOIN shop_products p ON p.id=m.product_id WHERE m.movement_type='purchase' AND NOT EXISTS (SELECT 1 FROM gym_expenses e WHERE e.stock_movement_id=m.id)");
@@ -134,6 +152,74 @@ function registerFinanceShopRoutes(app,pool,requireAdmin,requireDatabase) {
   app.get("/api/shop/products",requireDatabase,async(req,res)=>{
     try{const r=await pool.query("SELECT id,name,description,image_url AS \"imageUrl\",price,stock_qty AS \"stockQty\",sizes FROM shop_products WHERE active=TRUE ORDER BY created_at DESC");res.json(r.rows);}
     catch(e){console.error("Public shop products failed:",e.message);res.status(500).json({error:"Could not load shop products."});}
+  });
+
+  app.post("/api/shop/orders",requireDatabase,async(req,res)=>{
+    const items=Array.isArray(req.body.items)?req.body.items:[];
+    const name=safeText(req.body.customerName,100),phone=safeText(req.body.customerPhone,25);
+    if(!name||!phone||!items.length||items.length>30)return res.status(400).json({error:"Enter your name, phone number and at least one product."});
+    const c=await pool.connect();
+    try{
+      await c.query("BEGIN");let total=0;const chosen=[];
+      for(const item of items){
+        const id=Number(item.productId),quantity=Number(item.quantity);
+        if(!Number.isInteger(id)||id<1||!Number.isInteger(quantity)||quantity<1||quantity>100)throw new Error("Check the product quantities.");
+        const p=await c.query("SELECT id,name,price,stock_qty FROM shop_products WHERE id=$1 AND active=TRUE FOR UPDATE",[id]);
+        if(!p.rowCount||Number(p.rows[0].stock_qty)<quantity)throw new Error("A product is unavailable or the requested quantity exceeds current stock.");
+        chosen.push({id,name:p.rows[0].name,price:Number(p.rows[0].price),quantity});total+=Number(p.rows[0].price)*quantity;
+      }
+      const o=await c.query("INSERT INTO shop_orders(customer_name,customer_phone,fulfilment,address,total_amount) VALUES($1,$2,$3,$4,$5) RETURNING id",
+        [name,phone,safeText(req.body.fulfilment,80),safeText(req.body.address,300),total]);
+      for(const x of chosen)await c.query("INSERT INTO shop_order_items(order_id,product_id,product_name,quantity,unit_price) VALUES($1,$2,$3,$4,$5)",[o.rows[0].id,x.id,x.name,x.quantity,x.price]);
+      await c.query("COMMIT");res.status(201).json({message:"Order received. DigiTech will confirm availability and payment.",orderId:o.rows[0].id,total});
+    }catch(e){await c.query("ROLLBACK").catch(()=>{});res.status(400).json({error:e.message||"Could not submit order."});}finally{c.release();}
+  });
+  app.get("/api/shop/admin/orders",requireAdmin,requireDatabase,async(req,res)=>{
+    try{
+      const r=await pool.query(`SELECT o.id,o.customer_name AS "customerName",o.customer_phone AS "customerPhone",
+        o.fulfilment,o.address,o.total_amount AS total,o.status,o.created_at AS "createdAt",
+        COALESCE(json_agg(json_build_object('productId',i.product_id,'name',i.product_name,'quantity',i.quantity,'price',i.unit_price))
+          FILTER(WHERE i.id IS NOT NULL),'[]'::json) AS items
+        FROM shop_orders o LEFT JOIN shop_order_items i ON i.order_id=o.id
+        GROUP BY o.id ORDER BY o.created_at DESC LIMIT 100`);
+      res.json(r.rows);
+    }catch(e){console.error("Shop orders list failed:",e.message);res.status(500).json({error:"Could not load online orders."});}
+  });
+  app.post("/api/shop/admin/orders/:id/confirm",requireAdmin,requireDatabase,async(req,res)=>{
+    const id=Number(req.params.id),method=safeText(req.body.paymentMethod||"Cash",40),reference=safeText(req.body.reference,100);
+    if(!Number.isInteger(id)||id<1)return res.status(400).json({error:"Invalid order."});
+    const c=await pool.connect();
+    try{
+      await c.query("BEGIN");
+      const order=await c.query("SELECT * FROM shop_orders WHERE id=$1 FOR UPDATE",[id]);
+      if(!order.rowCount)throw new Error("Order not found.");
+      if(order.rows[0].status!=="pending")throw new Error("This order has already been processed.");
+      const lines=await c.query("SELECT * FROM shop_order_items WHERE order_id=$1 ORDER BY id",[id]);
+      let total=0,cost=0;const chosen=[];
+      for(const line of lines.rows){
+        const p=await c.query("SELECT * FROM shop_products WHERE id=$1 AND active=TRUE FOR UPDATE",[line.product_id]);
+        if(!p.rowCount||Number(p.rows[0].stock_qty)<Number(line.quantity))throw new Error("Insufficient stock for "+line.product_name+". Update stock before confirming.");
+        const price=Number(p.rows[0].price),unitCost=Number(p.rows[0].cost_price),qty=Number(line.quantity);
+        total+=price*qty;cost+=unitCost*qty;chosen.push({p:p.rows[0],qty,price,unitCost});
+      }
+      const sale=await c.query("INSERT INTO shop_sales(customer_name,customer_phone,total_amount,total_cost,payment_method,reference,source) VALUES($1,$2,$3,$4,$5,$6,'website') RETURNING id",
+        [order.rows[0].customer_name,order.rows[0].customer_phone,total,cost,method,reference||("Online order #"+id)]);
+      for(const x of chosen){
+        await c.query("INSERT INTO shop_sale_items(sale_id,product_id,product_name,size,quantity,unit_price,unit_cost) VALUES($1,$2,$3,'',$4,$5,$6)",
+          [sale.rows[0].id,x.p.id,x.p.name,x.qty,x.price,x.unitCost]);
+        await c.query("UPDATE shop_products SET stock_qty=stock_qty-$2,updated_at=NOW() WHERE id=$1",[x.p.id,x.qty]);
+        await c.query("INSERT INTO shop_stock_movements(product_id,movement_type,quantity,unit_cost,total_cost,reference,payment_method) VALUES($1,'sale',$2,$3,$4,$5,$6)",
+          [x.p.id,x.qty,x.unitCost,x.unitCost*x.qty,"Online order #"+id,method]);
+      }
+      await c.query("UPDATE shop_orders SET status='confirmed',sale_id=$2,updated_at=NOW() WHERE id=$1",[id,sale.rows[0].id]);
+      await c.query("COMMIT");res.json({message:"Order confirmed, sale recorded and shared stock reduced.",saleId:sale.rows[0].id,total});
+    }catch(e){await c.query("ROLLBACK").catch(()=>{});res.status(400).json({error:e.message||"Could not confirm order."});}finally{c.release();}
+  });
+  app.post("/api/shop/admin/orders/:id/cancel",requireAdmin,requireDatabase,async(req,res)=>{
+    const id=Number(req.params.id);
+    try{const r=await pool.query("UPDATE shop_orders SET status='cancelled',updated_at=NOW() WHERE id=$1 AND status='pending' RETURNING id",[id]);
+      if(!r.rowCount)return res.status(404).json({error:"Pending order not found."});res.json({message:"Order cancelled. Stock was not changed."});}
+    catch(e){console.error("Order cancellation failed:",e.message);res.status(500).json({error:"Could not cancel order."});}
   });
   app.get("/api/shop/admin/products",requireAdmin,requireDatabase,async(req,res)=>{
     try{const r=await pool.query("SELECT id,name,description,image_url AS \"imageUrl\",price,cost_price AS \"costPrice\",stock_qty AS \"stockQty\",sizes,active FROM shop_products ORDER BY created_at DESC");res.json(r.rows);}
