@@ -5,7 +5,7 @@ header,.top,.side,.sidebar,.admin-sidebar,.contact,.footer-dark{background-color
 header.wrap.nav{width:100%;max-width:none;padding-left:4%;padding-right:4%}
 @media(min-width:1260px){header.wrap.nav{padding-left:calc((100% - 1160px)/2);padding-right:calc((100% - 1160px)/2)}}
 header a,.top a,.contact a{color:#fff}
-.hero h1,.hero h2,.wallpaper h2,.contact h1,.contact h2,.top h1{color:#fff!important}
+.hero h1,.hero h2,.wallpaper h2,.contact h1,.contact h2,.top h1,header h1,header h2,header h3,.side h1,.side h2,.side h3,.sidebar h1,.sidebar h2,.sidebar h3{color:#fff!important}.hero-card h1,.hero-card h2,.hero-card h3{color:var(--dt-navy)!important}
 .hero h1 em{color:#F47721!important}header .brand small{color:#D9E8F7!important}header .links a:not(.btn){color:#fff}
 .side nav button:not(.active){background:transparent!important;color:#fff!important}.side nav button.active,.side nav button:hover{background:var(--dt-orange)!important;color:#fff!important}
 button,.btn,.primary,input[type=submit],button[type=submit]{background:var(--dt-orange)!important;color:#fff!important;border-color:var(--dt-orange)!important}
