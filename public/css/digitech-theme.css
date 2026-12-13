@@ -1,0 +1,15 @@
+:root{--dt-orange:#F47721;--dt-navy:#123B70;--dt-blue:#2D6FAE;--dt-light:#EAF1F8;--dt-page:#F6F9FD;--dt-line:#DCE6F0;--dt-text:#173B63}
+html{color-scheme:light}body{color:var(--dt-text)!important;background:var(--dt-page)!important}
+h1,h2,h3,h4,h5,legend{color:var(--dt-navy)}
+header,.top,.side,.sidebar,.admin-sidebar,.contact,.footer-dark{background-color:var(--dt-navy)!important;color:#fff!important}
+header a,.top a,.contact a{color:#fff}header .brand small{color:#D9E8F7!important}header .links a:not(.btn){color:#fff}
+.side nav button:not(.active){background:transparent!important;color:#fff!important}.side nav button.active,.side nav button:hover{background:var(--dt-orange)!important;color:#fff!important}
+button,.btn,.primary,input[type=submit],button[type=submit]{background:var(--dt-orange)!important;color:#fff!important;border-color:var(--dt-orange)!important}
+.btn.alt,.secondary,.button-secondary{background:var(--dt-navy)!important;color:#fff!important;border-color:var(--dt-navy)!important}
+.card,.panel,.tile,.price,.modal-box,.product-card,.shop-card,.member-card,.wellness-card{background:#fff;border-color:var(--dt-line)}
+input,select,textarea{border-color:var(--dt-line)!important;color:var(--dt-text)}input:focus,select:focus,textarea:focus{outline:2px solid #F4772155;border-color:var(--dt-orange)!important}
+a{color:var(--dt-blue)}.hero,.wallpaper{background-color:var(--dt-navy)}.hero-card{background:#fff!important;color:var(--dt-navy)!important}
+.pricing{background:#FFF3E9!important}.contact{background:var(--dt-navy)!important}#toast{background:var(--dt-navy)!important}
+.modal{background:rgba(18,59,112,.68)!important}
+.weight-good{background:#E8F7EE;color:#167344}.weight-warn{background:#FFF2E7;color:#A65314}.weight-loss-goal{background:#FFF0E4;color:#B6500A}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
