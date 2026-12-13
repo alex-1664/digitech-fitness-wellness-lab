@@ -107,6 +107,18 @@ async function initializeDatabase() {
     )
   `);
   await pool.query("CREATE TABLE IF NOT EXISTS site_settings (key TEXT PRIMARY KEY, value JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS website_pageviews (
+      id BIGSERIAL PRIMARY KEY,
+      visitor_key TEXT NOT NULL,
+      page_path TEXT NOT NULL,
+      referrer_host TEXT NOT NULL DEFAULT '',
+      device_type TEXT NOT NULL DEFAULT 'Other',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`);
+  await pool.query("CREATE INDEX IF NOT EXISTS website_pageviews_created_idx ON website_pageviews(created_at DESC)");
+  await pool.query("CREATE INDEX IF NOT EXISTS website_pageviews_path_idx ON website_pageviews(page_path,created_at DESC)");
+
   await pool.query("CREATE TABLE IF NOT EXISTS admin_credentials (username TEXT PRIMARY KEY, password_hash TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await initializeFinanceShop(pool);
   await initializeMemberPortal(pool);
@@ -190,6 +202,35 @@ app.post("/api/auth/forgot-password", loginRateLimit, requireDatabase, async (re
     await pool.query("INSERT INTO admin_credentials(username,password_hash,updated_at) VALUES($1,$2,NOW()) ON CONFLICT(username) DO UPDATE SET password_hash=EXCLUDED.password_hash,updated_at=NOW()", [expectedUser, salt + ":" + hash]);
     res.json({ ok: true, message: "Password updated. You can now sign in with your new password." });
   } catch (error) { console.error("Password reset failed:", error.message); res.status(500).json({ error: "Could not reset the password. Please try again." }); }
+});
+
+app.post("/api/analytics/track", async (req,res)=>{
+  if(!pool||!databaseReady)return res.status(204).end();
+  try{
+    const body=req.body||{},visitor=String(body.visitorId||"").slice(0,80),page=String(body.page||"/").slice(0,180);
+    if(!/^[a-zA-Z0-9_-]{12,80}$/.test(visitor)||!page.startsWith("/")||page.startsWith("/dashboard")||page.startsWith("/login")||page.startsWith("/member"))return res.status(204).end();
+    const ua=String(req.headers["user-agent"]||"").toLowerCase();
+    if(/bot|crawler|spider|preview|facebookexternalhit|whatsapp/i.test(ua))return res.status(204).end();
+    const ref=String(body.referrer||"");
+    let host="Direct";
+    try{if(ref){const u=new URL(ref);host=u.hostname.replace(/^www\./,"");}}catch(_){}
+    const device=/mobile|android|iphone/i.test(ua)?"Mobile":/ipad|tablet/i.test(ua)?"Tablet":"Desktop";
+    const key=crypto.createHash("sha256").update(visitor).digest("hex");
+    await pool.query("INSERT INTO website_pageviews(visitor_key,page_path,referrer_host,device_type) VALUES($1,$2,$3,$4)",[key,page,host,device]);
+  }catch(e){console.error("Website analytics track failed:",e.message);}
+  res.status(204).end();
+});
+app.get("/api/analytics/summary",requireAdmin,requireDatabase,async(req,res)=>{
+  try{
+    const [totals,days,pages,sources,devices]=await Promise.all([
+      pool.query("SELECT COUNT(*)::int AS views,COUNT(DISTINCT visitor_key)::int AS visitors,COUNT(*) FILTER(WHERE created_at>=NOW()-INTERVAL '24 hours')::int AS views24,COUNT(DISTINCT visitor_key) FILTER(WHERE created_at>=NOW()-INTERVAL '24 hours')::int AS visitors24 FROM website_pageviews WHERE created_at>=NOW()-INTERVAL '30 days'"),
+      pool.query("SELECT TO_CHAR(d.day,'Mon DD') AS day,COUNT(p.id)::int AS views,COUNT(DISTINCT p.visitor_key)::int AS visitors FROM generate_series(CURRENT_DATE-INTERVAL '6 days',CURRENT_DATE,INTERVAL '1 day') d(day) LEFT JOIN website_pageviews p ON p.created_at>=d.day AND p.created_at<d.day+INTERVAL '1 day' GROUP BY d.day ORDER BY d.day"),
+      pool.query("SELECT page_path AS page,COUNT(*)::int AS views FROM website_pageviews WHERE created_at>=NOW()-INTERVAL '30 days' GROUP BY page_path ORDER BY views DESC LIMIT 10"),
+      pool.query("SELECT referrer_host AS source,COUNT(*)::int AS visits FROM website_pageviews WHERE created_at>=NOW()-INTERVAL '30 days' GROUP BY referrer_host ORDER BY visits DESC LIMIT 10"),
+      pool.query("SELECT device_type AS device,COUNT(*)::int AS visits FROM website_pageviews WHERE created_at>=NOW()-INTERVAL '30 days' GROUP BY device_type ORDER BY visits DESC")
+    ]);
+    res.json({totals:totals.rows[0],days:days.rows,pages:pages.rows,sources:sources.rows,devices:devices.rows});
+  }catch(e){console.error("Website analytics summary failed:",e.message);res.status(500).json({error:"Could not load website analytics."});}
 });
 app.get("/api/site-settings", async (req, res) => {
   if (!pool || !databaseReady) return res.json({});
