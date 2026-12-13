@@ -462,7 +462,7 @@ app.post("/update-weight/:id", requireAdmin, requireDatabase, async (req, res) =
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date+"T00:00:00Z")) || date > today) return res.status(400).json({ error: "Enter a valid measurement date. Future dates are not allowed." });
   try {
     const result = await pool.query(
-      `UPDATE members SET weight=$2,
+      `UPDATE members SET weight=CASE WHEN $3::text >= COALESCE((SELECT MAX(hist.item->>'date') FROM jsonb_array_elements(COALESCE(weights,'[]'::jsonb)) AS hist(item)),$3::text) THEN $2 ELSE weight END,
        weights=(SELECT COALESCE(jsonb_agg(item ORDER BY item->>'date'),'[]'::jsonb) FROM (
          SELECT hist.item FROM jsonb_array_elements(COALESCE(weights,'[]'::jsonb)) AS hist(item) WHERE hist.item->>'date' <> $3
          UNION ALL SELECT jsonb_build_object('date',$3::text,'weight',$2::numeric)
