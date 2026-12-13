@@ -24,14 +24,28 @@
   function showPage(page){
     document.querySelectorAll(".section").forEach(el=>el.classList.toggle("active",el.id==="page-"+page));
     document.querySelectorAll("nav button").forEach(el=>el.classList.toggle("active",el.dataset.page===page));
-    const titles={overview:"Dashboard overview",members:"Member directory",register:"Register a member",payments:"Payments",receipts:"Receipts management centre",attendance:"Attendance register",reports:"Reports"};
+    const titles={overview:"Dashboard overview",website:"Website visitors",members:"Member directory",register:"Register a member",payments:"Payments",receipts:"Receipts management centre",attendance:"Attendance register",reports:"Reports"};
     $("pageTitle").textContent=titles[page]||"Dashboard";
     if(page==="register") $("mName").focus();
+    if(page==="website") loadWebsiteAnalytics().catch(err=>toast(err.message));
   }
   document.querySelectorAll("[data-page]").forEach(btn=>btn.addEventListener("click",()=>showPage(btn.dataset.page)));
   document.querySelectorAll("[data-go]").forEach(btn=>btn.addEventListener("click",()=>showPage(btn.dataset.go)));
   $("logoutBtn").addEventListener("click",async()=>{try{await api("/api/auth/logout",{method:"POST"});}catch(_){}location.replace("/login.html");});
 
+
+  async function loadWebsiteAnalytics(){
+    const data=await api("/api/analytics/summary");
+    const n=v=>Number(v||0).toLocaleString("en-KE");
+    $("siteVisitors").textContent=n(data.totals.visitors);$("siteViews").textContent=n(data.totals.views);
+    $("siteVisitors24").textContent=n(data.totals.visitors24);$("siteViews24").textContent=n(data.totals.views24);
+    const rows=(items,cols,empty)=>items.length?items.map(row=>"<tr>"+cols.map(k=>"<td>"+safe(row[k]??"—")+"</td>").join("")+"</tr>").join(""):'<tr><td colspan="'+cols.length+'" class="empty">'+empty+'</td></tr>';
+    $("siteDays").innerHTML=rows(data.days,["day","visitors","views"],"No visits recorded yet.");
+    $("sitePages").innerHTML=rows(data.pages,["page","views"],"No page views recorded yet.");
+    $("siteSources").innerHTML=rows(data.sources,["source","visits"],"No referral sources recorded yet.");
+    $("siteDevices").innerHTML=rows(data.devices,["device","visits"],"No device data recorded yet.");
+  }
+  $("refreshSiteAnalytics").addEventListener("click",()=>loadWebsiteAnalytics().then(()=>toast("Visitor statistics refreshed.")).catch(e=>toast(e.message)));
   function isExpired(m){return Boolean(m.expiresOn && new Date(m.expiresOn+"T00:00:00") < new Date(new Date().toISOString().slice(0,10)+"T00:00:00"));}
   function status(m){return isExpired(m)?"Expired":m.expiresOn?"Active":"Expiry not set";}
   function badge(m){return isExpired(m)?'<span class="badge expired">Expired</span>':m.expiresOn?'<span class="badge">Active</span>':'<span class="badge warn">Not set</span>';}
