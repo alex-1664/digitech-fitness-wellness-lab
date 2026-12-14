@@ -87,6 +87,8 @@ async function initializeDatabase() {
   await pool.query("ALTER TABLE payments ADD COLUMN IF NOT EXISTS receipt_name TEXT NOT NULL DEFAULT ''");
   await pool.query("ALTER TABLE payments ADD COLUMN IF NOT EXISTS receipt_amount NUMERIC(10,2)");
   await pool.query("ALTER TABLE payments ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT ''");
+  await pool.query("ALTER TABLE payments ADD COLUMN IF NOT EXISTS receipt_method TEXT NOT NULL DEFAULT ''");
+  await pool.query("ALTER TABLE payments ADD COLUMN IF NOT EXISTS receipt_paid_at DATE");
   await pool.query(`
     CREATE TABLE IF NOT EXISTS mpesa_transactions (
       id BIGSERIAL PRIMARY KEY,
