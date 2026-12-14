@@ -293,7 +293,7 @@
     [70.6,74.8,79.5,84.3,88.9,93.7,98.4,103.0].forEach(y=>doc.line(7.5,y,99.5,y));
     // Receipt number and date occupy the blank lines in the supplied master.
     const rawId=String(p.receiptNumber||p.id||"").replace(/^DG-/i,"");
-    const receiptNo=/^\\d+$/.test(rawId)?rawId.padStart(5,"0"):("DG-"+rawId.slice(-8).toUpperCase());
+    const receiptNo=/^[0-9]+$/.test(rawId)?rawId.padStart(5,"0"):("DG-"+rawId.slice(-8).toUpperCase());
     doc.setTextColor(20,34,55);doc.setFont("helvetica","italic");doc.setFontSize(8.2);
     doc.text(receiptNo,24.0,50.1,{maxWidth:20});
     doc.text(dateNumeric(paidAt),77.0,50.1,{maxWidth:22});
