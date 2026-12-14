@@ -119,8 +119,10 @@ async function initializeDatabase() {
       sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+  await pool.query("ALTER TABLE member_reactivation_sms ADD COLUMN IF NOT EXISTS delivery_status_at TIMESTAMPTZ");
   await pool.query("CREATE INDEX IF NOT EXISTS member_reactivation_sms_member_date_idx ON member_reactivation_sms(member_id,sent_at DESC)");
-  await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS member_reactivation_sms_month_guard ON member_reactivation_sms(member_id,sent_month) WHERE status IN ('sending','submitted','delivered')");
+  await pool.query("DROP INDEX IF EXISTS member_reactivation_sms_month_guard");
+  await pool.query("CREATE UNIQUE INDEX member_reactivation_sms_month_guard ON member_reactivation_sms(member_id,sent_month) WHERE status IN ('sending','submitted','delivered','undelivered')");
   await pool.query("CREATE TABLE IF NOT EXISTS site_settings (key TEXT PRIMARY KEY, value JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await pool.query(`
     CREATE TABLE IF NOT EXISTS website_pageviews (
@@ -840,7 +842,7 @@ async function sendEgoSms(phone, message) {
   if (/^0[17]\d{8}$/.test(number)) number = "254" + number.slice(1);
   if (/^\+254[17]\d{8}$/.test(String(phone || "").trim())) number = String(phone).trim().replace(/^\+/, "");
   if (!/^254[17]\d{8}$/.test(number)) throw new Error("Member phone number is not a valid Kenyan mobile number.");
-  const response = await fetch("https://www.egosms.co/api/v1/json/", {
+  const response = await fetch("https://comms.egosms.co/api/v1/json/", {
     method: "POST",
     headers: { "Content-Type": "application/json", "Accept": "application/json" },
     body: JSON.stringify({
@@ -877,7 +879,7 @@ app.get("/api/inactive-members", requireAdmin, requireDatabase, async (req, res)
         EXISTS (
           SELECT 1 FROM member_reactivation_sms x
           WHERE x.member_id=m.member_id AND x.sent_month=TO_CHAR(CURRENT_DATE,'YYYY-MM')
-            AND x.status IN ('sending','submitted','delivered')
+            AND x.status IN ('sending','submitted','delivered','undelivered')
         ) AS "sentThisMonth"
       FROM members m
       LEFT JOIN last_visits lv ON lv.member_id=m.member_id
@@ -910,7 +912,7 @@ app.post("/api/inactive-members/send", requireAdmin, requireDatabase, async (req
       if (!memberResult.rowCount) { results.push({ memberId, status: "skipped", message: "Member not found." }); continue; }
       const member = memberResult.rows[0];
       const already = await pool.query(
-        "SELECT id FROM member_reactivation_sms WHERE member_id=$1 AND sent_month=$2 AND status IN ('sending','submitted','delivered') LIMIT 1",
+        "SELECT id FROM member_reactivation_sms WHERE member_id=$1 AND sent_month=$2 AND status IN ('sending','submitted','delivered','undelivered') LIMIT 1",
         [memberId, month]
       );
       if (already.rowCount) { results.push({ memberId, name: member.name, status: "skipped", message: "Already sent this month." }); continue; }
@@ -944,11 +946,27 @@ app.post("/api/inactive-members/send", requireAdmin, requireDatabase, async (req
   });
 });
 
+app.post("/api/egosms/transaction-status", async (req, res) => {
+  const code = String(req.body.MsgFollowUpUniqueCode || "").trim();
+  const status = String(req.body.Status || "").trim();
+  if (!code || !status) return res.status(400).json({ error: "Missing delivery report fields." });
+  try {
+    const delivered = ["success", "delivered"].includes(status.toLowerCase());
+    const result = await pool.query(
+      "UPDATE member_reactivation_sms SET status=$2,delivery_status_at=COALESCE($3::timestamptz,NOW()),provider_response=LEFT(COALESCE(provider_response,'') || ' | Delivery report: ' || $4,1000) WHERE provider_reference=$1 RETURNING id",
+      [code, delivered ? "delivered" : "undelivered", req.body.deliveryDate || null, status]
+    );
+    res.status(200).json({ ok: true, updated: result.rowCount });
+  } catch (error) {
+    console.error("EgoSMS delivery report failed:", error.message);
+    res.status(200).json({ ok: false });
+  }
+});
 app.get("/api/inactive-members/sms-history", requireAdmin, requireDatabase, async (req, res) => {
   try {
     const result = await pool.query(`
       SELECT s.id, s.member_id AS "memberId", m.name, m.phone, s.message, s.status,
-        s.provider_reference AS "providerReference", s.provider_response AS "providerResponse", s.sent_at AS "sentAt"
+        s.provider_reference AS "providerReference", s.provider_response AS "providerResponse", s.sent_at AS "sentAt", s.delivery_status_at AS "deliveryStatusAt"
       FROM member_reactivation_sms s JOIN members m ON m.member_id=s.member_id
       ORDER BY s.sent_at DESC LIMIT 300
     `);
