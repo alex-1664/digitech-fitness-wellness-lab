@@ -20,7 +20,7 @@ a{color:var(--dt-blue)}.hero,.wallpaper{background-color:var(--dt-navy)}.hero-ca
 /* Soft rose pink is a restrained secondary accent; orange remains the brand lead. */
 .card,.panel,.tile,.price,.product-card,.shop-card,.member-card,.wellness-card{accent-color:var(--dt-pink)}
 .card:nth-child(even),.tile:nth-child(even),.wellness-card:nth-child(even){border-top:2px solid var(--dt-pink-line)}
-.badge:not(.expired):not(.warn):not(.weight-good):not(.weight-warn):not(.weight-loss-goal){background:var(--dt-pink-soft);color:#8F4968}
+.badge:not(.expired):not(.warn):not(.weight-good):not(.weight-warn):not(.weight-loss-goal):not(.active):not(.inactive){background:var(--dt-pink-soft);color:#8F4968}.badge.active{background:#E8F7EE!important;color:#167344!important}.badge.inactive,.badge.expired{background:#FDE8E8!important;color:#B42318!important}
 a:hover{color:#C95720!important}
 button.secondary:hover,.secondary:hover,.btn.alt:hover{background:var(--dt-orange)!important;border-color:var(--dt-orange)!important;color:#fff!important}
 input[type=checkbox],input[type=radio]{accent-color:var(--dt-pink)}
