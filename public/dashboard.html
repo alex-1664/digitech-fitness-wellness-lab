@@ -245,7 +245,7 @@ button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange)
 <div class="field full"><label>Customer name on receipt</label><input id="rName" maxlength="120" required></div>
 <div class="field"><label>Payment mode</label><select id="rMethod"><option>Cash</option><option>M-Pesa</option><option>Paybill</option></select></div>
 <div class="field"><label>Amount (KSh)</label><input id="rAmount" type="number" min="0.01" step="0.01" inputmode="decimal" required><small class="sub">Receipt-only adjustment. This does not change recorded revenue or the original payment.</small></div>
-<div class="field full"><label>Description / subscription period</label><textarea id="rDescription" maxlength="180" required></textarea></div></div>
+<div class="field full"><label>Receipt item(s) / subscription period</label><textarea id="rDescription" maxlength="180" required></textarea><small class="sub">For multiple items, enter one per line as: Description | Qty | Amount. Example: Monthly membership | 1 | 3000.00. For a single payment, enter a normal description.</small></div></div>
 <div class="actions" style="margin-top:16px"><button class="primary" id="saveReceipt">Save receipt details</button><button class="secondary" id="downloadEditedReceipt">Save & download A6 PDF</button></div>
 <p class="sub" id="receiptEditStatus">The paid-stamp date updates automatically to the current Kenya date.</p>
 </div></div>
@@ -253,7 +253,7 @@ button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange)
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>\n<script src="js/receipt-artwork.js?v=1"></script>
-<script src="js/admin-dashboard.js?v=9"></script>
+<script src="js/admin-dashboard.js?v=10"></script>
 <script>(async()=>{try{const r=await fetch('/api/site-settings');const s=await r.json();if(s.logo){document.querySelectorAll('.brand-logo').forEach(img=>img.src=s.logo);}}catch(e){}})();</script>
 <script>
 (async()=>{try{const r=await fetch('/api/site-settings');const s=await r.json();if(s.logo){document.querySelectorAll('.brand-logo').forEach(img=>{img.src=s.logo;img.alt='Official DigiTech Fitness Lab logo';});}}catch(e){console.warn('Could not load DigiTech logo',e);}})();
