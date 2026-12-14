@@ -130,7 +130,7 @@
   function renderReceipts(){
     const q=($("receiptSearch")?.value||"").trim().toLowerCase(),type=$("receiptTypeFilter")?.value||"",mode=$("receiptModeFilter")?.value||"";
     const rows=payments.filter(p=>(!type||p.paymentType===type)&&(!mode||p.method===mode)&&[p.name,p.receiptName,p.memberId,"DG-"+String(p.id).padStart(6,"0")].some(v=>String(v||"").toLowerCase().includes(q)));
-    $("receiptsBody").innerHTML=rows.map(p=>'<tr><td><b>DG-'+String(p.id).padStart(6,"0")+'</b></td><td>'+dateOnly(p.paidAt)+'</td><td>'+safe(p.receiptName||p.name)+'</td><td>'+safe(p.description||receiptDescription(p))+'</td><td>'+safe(p.method)+'</td><td>'+money(p.amount)+'</td><td><div class="actions"><button class="primary open-receipt" data-id="'+safe(p.id)+'">Preview / Edit</button><button class="secondary quick-receipt" data-id="'+safe(p.id)+'">Download</button></div></td></tr>').join("")||'<tr><td colspan="7" class="empty">No matching receipts found.</td></tr>';
+    $("receiptsBody").innerHTML=rows.map(p=>'<tr><td><b>DG-'+String(p.id).padStart(6,"0")+'</b></td><td>'+dateOnly(p.paidAt)+'</td><td>'+safe(p.receiptName||p.name)+'</td><td>'+safe(p.description||receiptDescription(p))+'</td><td>'+safe(p.method)+'</td><td>'+money(p.receiptAmount??p.amount)+'</td><td><div class="actions"><button class="primary open-receipt" data-id="'+safe(p.id)+'">Preview / Edit</button><button class="secondary quick-receipt" data-id="'+safe(p.id)+'">Download</button></div></td></tr>').join("")||'<tr><td colspan="7" class="empty">No matching receipts found.</td></tr>';
     $("receiptsBody").querySelectorAll(".open-receipt").forEach(b=>b.addEventListener("click",()=>openReceiptEditor(b.dataset.id)));
     $("receiptsBody").querySelectorAll(".quick-receipt").forEach(b=>b.addEventListener("click",()=>openReceiptEditor(b.dataset.id,true)));
   }
@@ -147,19 +147,19 @@
     activeReceiptId=String(p.id);$("rNumber").value="DG-"+String(p.id).padStart(6,"0");
     $("rDate").value=String(p.paidAt||"").slice(0,10);$("rName").value=p.receiptName||p.name||"";
     $("rMethod").value=/m-?pesa/i.test(p.method)?"M-Pesa":/paybill/i.test(p.method)?"Paybill":"Cash";
-    $("rAmount").value=Number(p.amount||0).toFixed(2);$("rDescription").value=p.description||receiptDescription(p);
+    $("rAmount").value=Number(p.receiptAmount??p.amount??0).toFixed(2);$("rDescription").value=p.description||receiptDescription(p);
     $("receiptEditStatus").textContent="The paid-stamp date is automatic and uses the current Kenya date.";
     $("receiptModal").classList.remove("hidden");
     if(downloadAfter)$("downloadEditedReceipt").focus();
   }
   async function saveReceiptDetails(){
     const p=payments.find(x=>String(x.id)===activeReceiptId);if(!p)return false;
-    const receiptName=$("rName").value.trim(),description=$("rDescription").value.trim(),paidAt=$("rDate").value,method=$("rMethod").value;
-    if(!receiptName||!description||!paidAt){toast("Complete the customer name, payment date and description.");return false;}
+    const receiptName=$("rName").value.trim(),description=$("rDescription").value.trim(),paidAt=$("rDate").value,method=$("rMethod").value,receiptAmount=Number($("rAmount").value);
+    if(!receiptName||!description||!paidAt||!Number.isFinite(receiptAmount)||receiptAmount<=0){toast("Enter a valid receipt amount, customer name, payment date and description.");return false;}
     try{
-      await api("/api/payments/"+encodeURIComponent(activeReceiptId)+"/receipt",{method:"PUT",body:JSON.stringify({receiptName,description})});
+      await api("/api/payments/"+encodeURIComponent(activeReceiptId)+"/receipt",{method:"PUT",body:JSON.stringify({receiptName,description,receiptAmount})});
       await api("/api/payments/"+encodeURIComponent(activeReceiptId),{method:"PUT",body:JSON.stringify({amount:Number(p.amount),paymentType:p.paymentType,method,reference:p.reference||"",paidAt,periodStartDate:p.periodStartDate||"",periodEndDate:p.periodEndDate||""})});
-      p.receiptName=receiptName;p.description=description;p.method=method;p.paidAt=paidAt;
+      p.receiptName=receiptName;p.description=description;p.receiptAmount=receiptAmount;p.method=method;p.paidAt=paidAt;
       renderPayments();$("receiptEditStatus").textContent="Saved. The updated receipt is ready.";toast("Receipt details saved.");return true;
     }catch(err){toast(err.message);return false;}
   }
@@ -257,7 +257,7 @@
     const {jsPDF}=window.jspdf,doc=new jsPDF({unit:"mm",format:"a6",orientation:"portrait"});
     const W=105,H=148;
     const fmtDate=v=>v?new Date(v).toLocaleDateString("en-KE",{timeZone:"Africa/Nairobi",day:"2-digit",month:"short",year:"numeric"}):"—";
-    const amount=Number(p.amount||0),method=String(p.method||"Cash");
+    const amount=Number(p.receiptAmount??p.amount??0),method=String(p.method||"Cash");
     const template=new Image();template.crossOrigin="anonymous";template.src="/images/digitech-receipt-template.jpg";
     try{await new Promise((resolve,reject)=>{template.onload=resolve;template.onerror=reject;});doc.addImage(template,"JPEG",0,0,W,H,undefined,"FAST");}
     catch(e){toast("Receipt artwork is not installed yet. Upload public/images/digitech-receipt-template.jpg and try again.");return;}
