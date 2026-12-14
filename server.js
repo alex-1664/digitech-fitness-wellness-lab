@@ -763,7 +763,7 @@ app.get("/api/attendance", requireAdmin, requireDatabase, async (req,res) => {
 
 app.get("/api/attendance/weekly", requireAdmin, requireDatabase, async (req,res) => {
   const requestedStart=String(req.query.weekStart||"").trim();
-  if(requestedStart && !/^\\d{4}-\\d{2}-\\d{2}$/.test(requestedStart)) return res.status(400).json({error:"Choose a valid week start date."});
+  if(requestedStart && !/^\d{4}-\\d{2}-\\d{2}$/.test(requestedStart)) return res.status(400).json({error:"Choose a valid week start date."});
   try {
     const result=await pool.query(`
       WITH selected_week AS (SELECT COALESCE($1::date,date_trunc('week',NOW() AT TIME ZONE 'Africa/Nairobi')::date) AS week_start),
