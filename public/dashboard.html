@@ -186,7 +186,7 @@ button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange)
     <button class="secondary" id="refreshInactiveMembers" type="button">Refresh list</button>
     <button class="secondary" id="inactiveSmsHistoryBtn" type="button">SMS history</button>
   </div>
-  <div class="notice">Monthly limit: one accepted reactivation SMS per member per calendar month. Failed messages can be retried. EgoSMS acceptance is recorded separately from final delivery confirmation.</div>
+  <div class="notice">Monthly limit: one accepted reactivation SMS per member per calendar month. Failed messages can be retried. EgoSMS acceptance is recorded separately from final delivery confirmation. To receive delivered/undelivered updates, set the EgoSMS Forward Message URL to https://digitech-fitness-wellness-lab-2.onrender.com/api/egosms/transaction-status under Settings → API Settings.</div>
   <div class="field full" style="margin-bottom:12px">
     <label for="inactiveSmsMessage">Follow-up SMS message — use [Member Name] for automatic personalization</label>
     <textarea id="inactiveSmsMessage" maxlength="1000">Hello [Member Name], we miss you at DigiTech Fitness & Wellness Lab! Your fitness journey matters. Come back and let's continue working towards your goals. We look forward to welcoming you! — DigiTech Ishiara</textarea>
@@ -196,7 +196,7 @@ button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange)
     <span class="sub" id="inactiveFollowupSummary">Loading inactive members…</span>
   </div>
   <div class="table-wrap"><table><thead><tr><th><input type="checkbox" id="selectAllInactive" aria-label="Select all eligible members"></th><th>Member</th><th>Phone</th><th>Last attendance</th><th>Days away</th><th>Last SMS</th><th>Action</th></tr></thead><tbody id="inactiveMembersBody"><tr><td colspan="7" class="empty">Loading…</td></tr></tbody></table></div>
-  <div id="inactiveSmsHistory" class="hidden" style="margin-top:18px"><h3>Reactivation SMS history</h3><div class="table-wrap"><table><thead><tr><th>Date</th><th>Member</th><th>Phone</th><th>Status</th><th>Provider reference</th></tr></thead><tbody id="inactiveSmsHistoryBody"></tbody></table></div></div>
+  <div id="inactiveSmsHistory" class="hidden" style="margin-top:18px"><h3>Reactivation SMS history</h3><div class="table-wrap"><table><thead><tr><th>Date sent</th><th>Member</th><th>Phone</th><th>Status</th><th>Delivery report date</th><th>Provider reference</th></tr></thead><tbody id="inactiveSmsHistoryBody"></tbody></table></div></div>
 </div>
 <div class="panel"><h2>Attendance history</h2><div class="table-wrap"><table><thead><tr><th>Date</th><th>Member</th><th>Member ID</th><th>Check-in</th><th>Check-out</th></tr></thead><tbody id="attendanceBody"></tbody></table></div></div>
 </section>
