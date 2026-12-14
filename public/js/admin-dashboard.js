@@ -262,14 +262,28 @@
     const ink=[25,35,28];doc.setTextColor(...ink);doc.setFont("helvetica","bold");
     const receiptNo="DG-"+String(p.id).padStart(6,"0");
     doc.setFontSize(7.2);doc.text(receiptNo,23,50.1);
-    doc.text(fmtDate(p.paidAt),74,50.1);
-    doc.setFontSize(8);doc.text(String(p.receiptName||p.name||"—").slice(0,42),24,55.5,{maxWidth:77});
-    doc.setFontSize(7.2);
-    const mark=method.toLowerCase().includes("paybill")?53.2:method.toLowerCase().includes("mpesa")||method.toLowerCase().includes("m-pesa")?39.1:27.1;
-    doc.text("✓",mark,60.3);
+    doc.text(fmtDate(p.paidAt),74,50.1,{maxWidth:25});
+    // Fit long customer names inside the printed "Received from" field.
+    const customerName=String(p.receiptName||p.name||"—").trim();
+    let nameSize=8;
+    doc.setFontSize(nameSize);
+    while(doc.getTextWidth(customerName)>70&&nameSize>5.8){nameSize-=0.2;doc.setFontSize(nameSize);}
+    doc.text(customerName,24,55.5,{maxWidth:70});
+    // Select the payment tick from the saved payment method, including common M-Pesa spellings.
+    const normalizedMethod=method.toLowerCase().replace(/[^a-z]/g,"");
+    const mark=normalizedMethod.includes("paybill")?53.2:normalizedMethod.includes("mpesa")?39.1:27.1;
+    doc.setFontSize(8);doc.text("✓",mark,60.3);
+    // Lighten only the description cell so the receipt artwork remains visible elsewhere.
+    try{
+      if(doc.GState&&doc.setGState)doc.setGState(new doc.GState({opacity:0.78}));
+      doc.setFillColor(255,255,255);doc.setDrawColor(255,255,255);
+      doc.rect(14.5,64.2,66,11.5,"F");
+      if(doc.GState&&doc.setGState)doc.setGState(new doc.GState({opacity:1}));
+    }catch(_e){}
     const description=String(p.description||receiptDescription(p));
     doc.setFont("helvetica","normal");doc.setFontSize(6.5);
-    doc.text(description.slice(0,72),17.5,68.2,{maxWidth:59});
+    const descriptionLines=doc.splitTextToSize(description,59).slice(0,3);
+    doc.text(descriptionLines,17.5,68.2,{lineHeightFactor:1.05});
     doc.setFont("helvetica","bold");doc.setFontSize(7.2);
     doc.text("1",9.5,68.2);
     const money=" "+amount.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -277,9 +291,20 @@
     doc.setFontSize(7.5);doc.text(amount.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2}),96,107.6,{align:"right"});
     doc.setFontSize(9);doc.setTextColor(215,78,26);
     doc.text("KSh "+amount.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2}),96,112.2,{align:"right"});
-    doc.setTextColor(25,35,28);doc.setFontSize(6.5);doc.setFont("helvetica","normal");
-    doc.text("KSh "+amount.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2}),29,122.1,{maxWidth:46});
-    doc.setFontSize(6.2);doc.text(fmtDate(new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"})),81.2,127.1,{align:"center"});
+    // The lower amount field must contain words, never a numeric amount.
+    doc.setTextColor(25,35,28);doc.setFont("helvetica","normal");
+    let wordsSize=5.8,wordsLines=[];
+    do{
+      doc.setFontSize(wordsSize);
+      wordsLines=doc.splitTextToSize(amountInWords(amount),50);
+      if(wordsLines.length<=3)break;
+      wordsSize-=0.2;
+    }while(wordsSize>=4.8);
+    doc.text(wordsLines.slice(0,3),29,120.2,{lineHeightFactor:1.0});
+    // Keep the Kenya-date stamp compact and centred within its printed box.
+    const stampDate=new Date().toLocaleDateString("en-KE",{timeZone:"Africa/Nairobi",day:"2-digit",month:"2-digit",year:"numeric"});
+    doc.setFont("helvetica","bold");doc.setFontSize(5.4);
+    doc.text(stampDate,81.2,127.1,{align:"center",maxWidth:22});
     doc.save("DigiTech-Official-Receipt-"+receiptNo+".pdf");
   }
   async function loadReceiptBranding(){try{const r=await fetch("/api/site-settings");if(r.ok){const s=await r.json();brandLogo=s.logo||"";}}catch(e){}}
