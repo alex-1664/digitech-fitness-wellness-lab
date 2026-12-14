@@ -761,6 +761,32 @@ app.get("/api/attendance", requireAdmin, requireDatabase, async (req,res) => {
   } catch(error) { console.error("Attendance list failed:",error.message); res.status(500).json({error:"Could not load attendance."}); }
 });
 
+app.get("/api/attendance/weekly", requireAdmin, requireDatabase, async (req,res) => {
+  const requestedStart=String(req.query.weekStart||"").trim();
+  if(requestedStart && !/^\\d{4}-\\d{2}-\\d{2}$/.test(requestedStart)) return res.status(400).json({error:"Choose a valid week start date."});
+  try {
+    const result=await pool.query(`
+      WITH selected_week AS (SELECT COALESCE($1::date,date_trunc('week',NOW() AT TIME ZONE 'Africa/Nairobi')::date) AS week_start),
+      weekly_counts AS (
+        SELECT a.member_id,COUNT(DISTINCT (a.check_in AT TIME ZONE 'Africa/Nairobi')::date)::int AS visits
+        FROM attendance a CROSS JOIN selected_week w
+        WHERE (a.check_in AT TIME ZONE 'Africa/Nairobi')::date>=w.week_start
+          AND (a.check_in AT TIME ZONE 'Africa/Nairobi')::date<w.week_start+7
+        GROUP BY a.member_id
+      )
+      SELECT m.member_id AS "memberId",m.name,m.plan,COALESCE(wc.visits,0)::int AS visits,
+        sw.week_start AS "weekStart",(sw.week_start+6) AS "weekEnd"
+      FROM members m CROSS JOIN selected_week sw LEFT JOIN weekly_counts wc ON wc.member_id=m.member_id
+      ORDER BY visits DESC,LOWER(m.name)
+    `,[requestedStart||null]);
+    const first=result.rows[0];
+    res.json({weekStart:first?.weekStart||requestedStart||null,weekEnd:first?.weekEnd||null,members:result.rows.map(row=>{
+      const visits=Number(row.visits);
+      return {...row,remark:visits>=5?"Excellent — very consistent":visits>=3?"Good — keep it up":visits>=1?"Needs improvement":"No attendance — follow up"};
+    })});
+  } catch(error) { console.error("Weekly attendance report failed:",error.message); res.status(500).json({error:"Could not generate the weekly attendance report."}); }
+});
+
 app.post("/api/attendance/check-in", requireAdmin, requireDatabase, async (req,res) => {
   const memberId=String(req.body.memberId||"").trim();
   if(!memberId) return res.status(400).json({error:"Enter a member ID."});
