@@ -29,6 +29,7 @@
     if(page==="register") $("mName").focus();
     if(page==="website") loadWebsiteAnalytics().catch(err=>toast(err.message));
     if(page==="weights") renderWeightTracker();
+    if(page==="attendance") loadInactiveMembers().catch(err=>toast(err.message));
   }
   document.querySelectorAll("[data-page]").forEach(btn=>btn.addEventListener("click",()=>showPage(btn.dataset.page)));
   document.querySelectorAll("[data-go]").forEach(btn=>btn.addEventListener("click",()=>showPage(btn.dataset.go)));
@@ -186,6 +187,47 @@
     weeklyAttendanceReport=await api("/api/attendance/weekly"+(selected?"?weekStart="+encodeURIComponent(selected):""));
     renderWeeklyAttendance();
   }
+
+  let inactiveMembers = [];
+  function renderInactiveMembers(){
+    const body=$("inactiveMembersBody");
+    if(!body)return;
+    const eligible=inactiveMembers.filter(m=>!m.sentThisMonth);
+    $("inactiveFollowupSummary").textContent=inactiveMembers.length+" member(s) meet this inactivity threshold · "+eligible.length+" eligible for an SMS this month.";
+    $("selectAllInactive").checked=false;
+    body.innerHTML=inactiveMembers.map(m=>{
+      const last=m.lastAttendanceDate?dateOnly(m.lastAttendanceDate):"Never attended";
+      const sms=m.lastSmsAt?dateOnly(m.lastSmsAt)+" · "+String(m.lastSmsStatus||"").toUpperCase():"Not sent";
+      return '<tr><td><input type="checkbox" class="inactive-pick" value="'+safe(m.memberId)+'" '+(m.sentThisMonth?'disabled':'')+'></td><td><b>'+safe(m.name)+'</b><br><small>'+safe(m.memberId)+'</small></td><td>'+safe(m.phone)+'</td><td>'+last+'</td><td><span class="badge warn">'+Number(m.daysInactive||0)+' days</span></td><td>'+safe(sms)+(m.sentThisMonth?'<br><span class="badge">Sent this month</span>':'')+'</td><td><button class="secondary send-one-inactive" data-id="'+safe(m.memberId)+'" '+(m.sentThisMonth?'disabled':'')+'>Send SMS</button></td></tr>';
+    }).join("")||'<tr><td colspan="7" class="empty">No members meet this inactivity threshold.</td></tr>';
+    body.querySelectorAll(".send-one-inactive").forEach(button=>button.addEventListener("click",()=>sendInactiveSms([button.dataset.id])));
+  }
+  async function loadInactiveMembers(){
+    const minDays=Number($("inactiveDaysFilter").value||7);
+    $("inactiveFollowupSummary").textContent="Loading…";
+    const data=await api("/api/inactive-members?minDays="+minDays);
+    inactiveMembers=data.members||[];
+    renderInactiveMembers();
+  }
+  async function sendInactiveSms(ids){
+    if(!ids.length){toast("Select at least one eligible member.");return;}
+    const message=$("inactiveSmsMessage").value.trim();
+    if(!message){toast("Enter the SMS message first.");return;}
+    if(!confirm("Send this follow-up SMS to "+ids.length+" selected member(s)? The monthly limit will be enforced."))return;
+    const button=$("sendInactiveSelected");if(button)button.disabled=true;
+    try{
+      const result=await api("/api/inactive-members/send",{method:"POST",body:JSON.stringify({memberIds:ids,message})});
+      toast("EgoSMS: "+result.submitted+" submitted, "+result.failed+" failed, "+result.skipped+" skipped.");
+      await loadInactiveMembers();
+    }catch(error){toast(error.message);}
+    finally{if(button)button.disabled=false;}
+  }
+  async function loadInactiveSmsHistory(){
+    const rows=await api("/api/inactive-members/sms-history");
+    $("inactiveSmsHistoryBody").innerHTML=rows.map(row=>'<tr><td>'+dateOnly(row.sentAt)+'</td><td>'+safe(row.name)+'<br><small>'+safe(row.memberId)+'</small></td><td>'+safe(row.phone)+'</td><td><span class="badge '+(row.status==="failed"?"expired":row.status==="submitted"?"warn":"")+'">'+safe(row.status)+'</span></td><td>'+safe(row.providerReference||"—")+'</td></tr>').join("")||'<tr><td colspan="5" class="empty">No reactivation SMS history yet.</td></tr>';
+    $("inactiveSmsHistory").classList.remove("hidden");
+  }
+
   function renderAttendance(){
     const todayKey=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});
     const todayRows=attendance.filter(a=>new Date(a.checkIn).toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"})===todayKey);
@@ -356,6 +398,12 @@
     if(attendanceScanner){try{await attendanceScanner.stop();await attendanceScanner.clear();}catch(_){}attendanceScanner=null;}
     $("qrScanStatus").textContent="Scanner stopped.";
   });
+
+  $("inactiveDaysFilter").addEventListener("change",()=>loadInactiveMembers().catch(err=>toast(err.message)));
+  $("refreshInactiveMembers").addEventListener("click",()=>loadInactiveMembers().then(()=>toast("Inactive member list refreshed.")).catch(err=>toast(err.message)));
+  $("sendInactiveSelected").addEventListener("click",()=>sendInactiveSms([...document.querySelectorAll(".inactive-pick:checked")].map(el=>el.value)));
+  $("selectAllInactive").addEventListener("change",event=>document.querySelectorAll(".inactive-pick:not(:disabled)").forEach(el=>{el.checked=event.target.checked;}));
+  $("inactiveSmsHistoryBtn").addEventListener("click",()=>loadInactiveSmsHistory().catch(err=>toast(err.message)));
   $("attendanceSearch").addEventListener("input",renderAttendance);
   $("attendanceWeekStart").addEventListener("change",()=>loadWeeklyAttendance().catch(err=>toast(err.message)));
   $("currentAttendanceWeek").addEventListener("click",()=>{$("attendanceWeekStart").value="";loadWeeklyAttendance().catch(err=>toast(err.message));});
