@@ -661,7 +661,7 @@ app.get("/api/mpesa/status/:reference", requireAdmin, requireDatabase, async (re
 
 app.get("/api/payments", requireAdmin, requireDatabase, async (req,res) => {
   try {
-    const result = await pool.query(`SELECT p.id,p.member_id AS "memberId",m.name,p.amount,p.payment_type AS "paymentType",p.method,p.reference,p.paid_at AS "paidAt",p.plan_at_payment AS "planAtPayment",p.subscription_month AS "subscriptionMonth",p.period_start_date AS "periodStartDate",p.period_end_date AS "periodEndDate",p.receipt_name AS "receiptName",p.receipt_amount AS "receiptAmount",p.description,m.phone FROM payments p JOIN members m ON m.member_id=p.member_id ORDER BY p.paid_at DESC LIMIT 500`);
+    const result = await pool.query(`SELECT p.id,p.member_id AS "memberId",m.name,p.amount,p.payment_type AS "paymentType",p.method,p.reference,p.paid_at AS "paidAt",p.plan_at_payment AS "planAtPayment",p.subscription_month AS "subscriptionMonth",p.period_start_date AS "periodStartDate",p.period_end_date AS "periodEndDate",p.receipt_name AS "receiptName",p.receipt_amount AS "receiptAmount",p.description,p.receipt_method AS "receiptMethod",p.receipt_paid_at AS "receiptPaidAt",m.phone FROM payments p JOIN members m ON m.member_id=p.member_id ORDER BY p.paid_at DESC LIMIT 500`);
     res.json(result.rows);
   } catch(error) { console.error("Payments list failed:",error.message); res.status(500).json({error:"Could not load payments."}); }
 });
