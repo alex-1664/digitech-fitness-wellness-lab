@@ -12,6 +12,26 @@
 <div class="footer">Grind. Grow. Glow. · DigiTech Fitness & Wellness Lab</div>
 </main><script>
 const form=document.getElementById("checkinForm"),btn=document.getElementById("submitBtn"),statusBox=document.getElementById("status");
+function playCheckInSuccessSound(){
+ try{
+  const AudioContext=window.AudioContext||window.webkitAudioContext;
+  if(!AudioContext)return;
+  const audio=new AudioContext();
+  const now=audio.currentTime;
+  [880,1175].forEach((frequency,index)=>{
+   const oscillator=audio.createOscillator();
+   const gain=audio.createGain();
+   oscillator.type="sine";
+   oscillator.frequency.setValueAtTime(frequency,now+index*.11);
+   gain.gain.setValueAtTime(.0001,now+index*.11);
+   gain.gain.exponentialRampToValueAtTime(.16,now+index*.11+.015);
+   gain.gain.exponentialRampToValueAtTime(.0001,now+index*.11+.16);
+   oscillator.connect(gain);gain.connect(audio.destination);
+   oscillator.start(now+index*.11);oscillator.stop(now+index*.11+.18);
+  });
+  setTimeout(()=>audio.close().catch(()=>{}),500);
+ }catch(error){console.warn("Check-in confirmation sound unavailable",error);}
+}
 form.addEventListener("submit",async event=>{
  event.preventDefault();btn.disabled=true;btn.textContent="Submitting…";statusBox.className="status";statusBox.textContent="";
  try{
@@ -27,6 +47,7 @@ form.addEventListener("submit",async event=>{
   if(!response.ok)throw new Error(data.error||"Attendance could not be recorded.");
   statusBox.className="status ok";
   statusBox.innerHTML="<div style=\"font-size:34px;font-weight:900;text-align:center;margin-bottom:8px\">✓</div><div style=\"font-size:18px;font-weight:900;text-align:center\">Successfully submitted attendance</div><div id=\"successName\" style=\"text-align:center;margin-top:6px\"></div>";
+  playCheckInSuccessSound();
   document.getElementById("successName").textContent="Welcome, "+(data.name||"DigiTech member")+"!";
   form.reset();
  }catch(error){statusBox.className="status error";statusBox.textContent=error.message;}
