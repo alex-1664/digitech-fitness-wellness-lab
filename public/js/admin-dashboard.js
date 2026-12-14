@@ -255,29 +255,25 @@
   async function downloadReceipt(p){
     if(!window.jspdf||!window.jspdf.jsPDF){toast("Receipt PDF tool is still loading. Refresh and try again.");return;}
     const {jsPDF}=window.jspdf,doc=new jsPDF({unit:"mm",format:"a6",orientation:"portrait"});
-    const W=105,H=148;
+    const W=105,H=148,amount=Number(p.receiptAmount??p.amount??0),method=String(p.method||"Cash");
     const fmtDate=v=>v?new Date(v).toLocaleDateString("en-KE",{timeZone:"Africa/Nairobi",day:"2-digit",month:"short",year:"numeric"}):"—";
-    const amount=Number(p.receiptAmount??p.amount??0),method=String(p.method||"Cash");
-    const template=new Image();template.crossOrigin="anonymous";template.src="/images/digitech-receipt-template.jpg";
-    try{await new Promise((resolve,reject)=>{template.onload=resolve;template.onerror=reject;});doc.addImage(template,"JPEG",0,0,W,H,undefined,"FAST");}
-    catch(e){toast("Receipt artwork is not installed yet. Upload public/images/digitech-receipt-template.jpg and try again.");return;}
-    const text=(value,x,y,size=7,align="left",weight="normal",maxWidth)=>{doc.setTextColor(25,31,28);doc.setFont("helvetica",weight);doc.setFontSize(size);doc.text(String(value??""),x,y,{align,maxWidth});};
-    // Dynamic fields are positioned over the matching blank lines in the supplied A6 artwork.
-    text("DG-"+String(p.id).padStart(6,"0"),22,53,7,"left","bold");
-    text(fmtDate(p.paidAt),78,53,7,"left","bold");
-    text(p.receiptName||p.name||"—",26,60,7,"left","bold",73);
-    const check=(x,selected)=>{doc.setDrawColor(20,65,45);doc.setLineWidth(.55);doc.rect(x,65.2,3.0,3.0);if(selected){doc.setDrawColor(239,91,28);doc.setLineWidth(.8);doc.line(x+.45,66.6,x+1.2,67.7);doc.line(x+1.2,67.7,x+2.6,65.7);}};
-    check(27,/^cash$/i.test(method));check(38,/m-?pesa/i.test(method));check(52,/paybill/i.test(method));
-    const description=p.description||receiptDescription(p);
-    text("1",13.3,78.4,7,"center","bold");
-    text(doc.splitTextToSize(description,53).slice(0,3),22,78.4,6.5,"left","normal",54);
-    text(amount.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2}),96,78.4,6.5,"right","bold");
-    text(amount.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2}),75,112.1,7,"right","bold");
-    text(amount.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2}),78,122.5,8,"left","bold");
-    text(amountInWords(amount),27.5,132.3,6.2,"left","bold",69);
-    // Print the current local Kenya date inside the date line of the pre-printed PAID stamp.
-    doc.setTextColor(25,55,105);doc.setFont("helvetica","bold");doc.setFontSize(5.8);
-    doc.text(fmtDate(new Date()),72.5,136.2,{align:"center"});
+    doc.setFillColor(255,255,255);doc.rect(0,0,W,H,"F");
+    doc.setDrawColor(238,105,38);doc.setLineWidth(1.4);doc.roundedRect(5,5,95,138,3,3,"S");
+    doc.setFillColor(238,105,38);doc.roundedRect(5,5,95,25,3,3,"F");doc.rect(5,24,95,6,"F");
+    doc.setTextColor(255,255,255);doc.setFont("helvetica","bold");doc.setFontSize(15);doc.text("DIGITECH",52.5,16,{align:"center"});
+    doc.setFontSize(8);doc.text("FITNESS & WELLNESS LAB",52.5,23,{align:"center"});
+    doc.setTextColor(35,42,38);doc.setFontSize(12);doc.text("PAYMENT RECEIPT",52.5,39,{align:"center"});
+    doc.setFontSize(7);doc.setFont("helvetica","normal");doc.text("Receipt No: DG-"+String(p.id).padStart(6,"0"),11,48);doc.text("Date: "+fmtDate(p.paidAt),94,48,{align:"right"});
+    doc.setDrawColor(220,220,220);doc.line(10,53,95,53);
+    doc.setFont("helvetica","bold");doc.setFontSize(7);doc.text("RECEIVED FROM",11,61);
+    doc.setFont("helvetica","normal");doc.setFontSize(10);doc.text(String(p.receiptName||p.name||"—"),11,68,{maxWidth:82});
+    doc.setFont("helvetica","bold");doc.setFontSize(7);doc.text("PAYMENT METHOD",11,78);
+    doc.setFont("helvetica","normal");doc.setFontSize(9);doc.text(method,11,84);
+    doc.setFont("helvetica","bold");doc.setFontSize(7);doc.text("DESCRIPTION",11,94);
+    doc.setFont("helvetica","normal");doc.setFontSize(8);doc.text(doc.splitTextToSize(String(p.description||receiptDescription(p)),82).slice(0,3),11,100);
+    doc.setDrawColor(238,105,38);doc.setLineWidth(.5);doc.line(10,117,95,117);
+    doc.setFont("helvetica","bold");doc.setFontSize(8);doc.text("TOTAL PAID",11,126);doc.setFontSize(13);doc.setTextColor(210,79,24);doc.text("KSh "+amount.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2}),94,126,{align:"right"});
+    doc.setTextColor(60,60,60);doc.setFontSize(7);doc.setFont("helvetica","italic");doc.text("Where Sweat Writes Success — Grind. Grow. Glow.",52.5,136,{align:"center"});
     doc.save("DigiTech-A6-Receipt-DG-"+String(p.id).padStart(6,"0")+".pdf");
   }
   async function loadReceiptBranding(){try{const r=await fetch("/api/site-settings");if(r.ok){const s=await r.json();brandLogo=s.logo||"";}}catch(e){}}
