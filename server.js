@@ -106,6 +106,21 @@ async function initializeDatabase() {
       check_out TIMESTAMPTZ
     )
   `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS member_reactivation_sms (
+      id BIGSERIAL PRIMARY KEY,
+      member_id TEXT NOT NULL REFERENCES members(member_id) ON DELETE CASCADE,
+      message TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'sending',
+      provider_reference TEXT,
+      provider_response TEXT NOT NULL DEFAULT '',
+      sent_month TEXT NOT NULL,
+      sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query("CREATE INDEX IF NOT EXISTS member_reactivation_sms_member_date_idx ON member_reactivation_sms(member_id,sent_at DESC)");
+  await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS member_reactivation_sms_month_guard ON member_reactivation_sms(member_id,sent_month) WHERE status IN ('sending','submitted','delivered')");
   await pool.query("CREATE TABLE IF NOT EXISTS site_settings (key TEXT PRIMARY KEY, value JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await pool.query(`
     CREATE TABLE IF NOT EXISTS website_pageviews (
@@ -813,6 +828,135 @@ app.post("/api/attendance/check-out", requireAdmin, requireDatabase, async (req,
     if(!result.rowCount) return res.status(404).json({error:"No open check-in found for this member today."});
     res.json({message:"Check-out recorded.",attendance:result.rows[0]});
   } catch(error) { console.error("Check-out failed:",error.message); res.status(500).json({error:"Could not record check-out."}); }
+});
+
+
+async function sendEgoSms(phone, message) {
+  const username = process.env.EGOSMS_API_USERNAME;
+  const password = process.env.EGOSMS_API_PASSWORD;
+  const senderId = process.env.EGOSMS_SENDER_ID;
+  if (!username || !password || !senderId) throw new Error("EgoSMS is not fully configured. Check the three EGOSMS environment variables in Render.");
+  let number = String(phone || "").replace(/[\\s()+-]/g, "");
+  if (/^0[17]\\d{8}$/.test(number)) number = "254" + number.slice(1);
+  if (/^\\+254[17]\\d{8}$/.test(String(phone || "").trim())) number = String(phone).trim().replace(/^\\+/, "");
+  if (!/^254[17]\\d{8}$/.test(number)) throw new Error("Member phone number is not a valid Kenyan mobile number.");
+  const response = await fetch("https://www.egosms.co/api/v1/json/", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Accept": "application/json" },
+    body: JSON.stringify({
+      method: "SendSms",
+      userdata: { username, password },
+      msgdata: [{ number, message, senderid: senderId, priority: 1 }]
+    }),
+    signal: AbortSignal.timeout(20000)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || String(data.Status || "").toUpperCase() !== "OK") {
+    throw new Error(String(data.Message || data.message || "EgoSMS did not accept the message.").slice(0, 220));
+  }
+  return { reference: data.MsgFollowUpUniqueCode || null, response: JSON.stringify(data).slice(0, 1000) };
+}
+
+app.get("/api/inactive-members", requireAdmin, requireDatabase, async (req, res) => {
+  const allowed = [7, 14, 30, 60];
+  const minDays = Number(req.query.minDays || 7);
+  if (!allowed.includes(minDays)) return res.status(400).json({ error: "Choose 7, 14, 30 or 60 days." });
+  try {
+    const result = await pool.query(`
+      WITH last_visits AS (
+        SELECT member_id, MAX((check_in AT TIME ZONE 'Africa/Nairobi')::date) AS last_attendance_date
+        FROM attendance GROUP BY member_id
+      ), last_messages AS (
+        SELECT DISTINCT ON (member_id) member_id, sent_at, status
+        FROM member_reactivation_sms ORDER BY member_id, sent_at DESC
+      )
+      SELECT m.member_id AS "memberId", m.name, m.phone, m.plan, m.expires_on AS "expiresOn",
+        lv.last_attendance_date AS "lastAttendanceDate",
+        (CURRENT_DATE - COALESCE(lv.last_attendance_date, m.membership_start_date, m.reg_date))::int AS "daysInactive",
+        lm.sent_at AS "lastSmsAt", lm.status AS "lastSmsStatus",
+        EXISTS (
+          SELECT 1 FROM member_reactivation_sms x
+          WHERE x.member_id=m.member_id AND x.sent_month=TO_CHAR(CURRENT_DATE,'YYYY-MM')
+            AND x.status IN ('sending','submitted','delivered')
+        ) AS "sentThisMonth"
+      FROM members m
+      LEFT JOIN last_visits lv ON lv.member_id=m.member_id
+      LEFT JOIN last_messages lm ON lm.member_id=m.member_id
+      WHERE CURRENT_DATE - COALESCE(lv.last_attendance_date, m.membership_start_date, m.reg_date) >= $1
+      ORDER BY "daysInactive" DESC, LOWER(m.name)
+    `, [minDays]);
+    res.json({ minDays, members: result.rows });
+  } catch (error) {
+    console.error("Inactive member list failed:", error.message);
+    res.status(500).json({ error: "Could not load inactive members." });
+  }
+});
+
+app.post("/api/inactive-members/send", requireAdmin, requireDatabase, async (req, res) => {
+  const ids = [...new Set((Array.isArray(req.body.memberIds) ? req.body.memberIds : [req.body.memberId])
+    .map(value => String(value || "").trim()).filter(Boolean))].slice(0, 500);
+  const template = String(req.body.message || "").trim();
+  if (!ids.length) return res.status(400).json({ error: "Select at least one member." });
+  if (!template || template.length > 1000) return res.status(400).json({ error: "Enter an SMS message of up to 1,000 characters." });
+  if (!process.env.EGOSMS_API_USERNAME || !process.env.EGOSMS_API_PASSWORD || !process.env.EGOSMS_SENDER_ID) {
+    return res.status(503).json({ error: "EgoSMS is not fully configured in Render." });
+  }
+  const results = [];
+  const month = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Nairobi" }).slice(0, 7);
+  for (const memberId of ids) {
+    let logId = null;
+    try {
+      const memberResult = await pool.query("SELECT member_id,name,phone FROM members WHERE member_id=$1", [memberId]);
+      if (!memberResult.rowCount) { results.push({ memberId, status: "skipped", message: "Member not found." }); continue; }
+      const member = memberResult.rows[0];
+      const already = await pool.query(
+        "SELECT id FROM member_reactivation_sms WHERE member_id=$1 AND sent_month=$2 AND status IN ('sending','submitted','delivered') LIMIT 1",
+        [memberId, month]
+      );
+      if (already.rowCount) { results.push({ memberId, name: member.name, status: "skipped", message: "Already sent this month." }); continue; }
+      const personalized = template.replace(/\\[Member Name\\]/gi, member.name);
+      const inserted = await pool.query(
+        "INSERT INTO member_reactivation_sms(member_id,message,status,sent_month) VALUES($1,$2,'sending',$3) RETURNING id",
+        [memberId, personalized, month]
+      );
+      logId = inserted.rows[0].id;
+      const provider = await sendEgoSms(member.phone, personalized);
+      await pool.query(
+        "UPDATE member_reactivation_sms SET status='submitted',provider_reference=$2,provider_response=$3 WHERE id=$1",
+        [logId, provider.reference, provider.response]
+      );
+      results.push({ memberId, name: member.name, status: "submitted", message: "Accepted by EgoSMS; delivery confirmation is pending." });
+    } catch (error) {
+      if (logId) await pool.query(
+        "UPDATE member_reactivation_sms SET status='failed',provider_response=$2 WHERE id=$1",
+        [logId, String(error.message || "SMS failed").slice(0, 1000)]
+      ).catch(() => {});
+      if (error && error.code === "23505") results.push({ memberId, status: "skipped", message: "Already sent this month." });
+      else results.push({ memberId, status: "failed", message: String(error.message || "SMS failed").slice(0, 220) });
+    }
+  }
+  res.json({
+    message: "Follow-up SMS processing completed.",
+    submitted: results.filter(row => row.status === "submitted").length,
+    failed: results.filter(row => row.status === "failed").length,
+    skipped: results.filter(row => row.status === "skipped").length,
+    results
+  });
+});
+
+app.get("/api/inactive-members/sms-history", requireAdmin, requireDatabase, async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT s.id, s.member_id AS "memberId", m.name, m.phone, s.message, s.status,
+        s.provider_reference AS "providerReference", s.provider_response AS "providerResponse", s.sent_at AS "sentAt"
+      FROM member_reactivation_sms s JOIN members m ON m.member_id=s.member_id
+      ORDER BY s.sent_at DESC LIMIT 300
+    `);
+    res.json(result.rows);
+  } catch (error) {
+    console.error("Inactive SMS history failed:", error.message);
+    res.status(500).json({ error: "Could not load SMS history." });
+  }
 });
 
 registerFinanceShopRoutes(app, pool, requireAdmin, requireDatabase);
