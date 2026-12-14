@@ -539,7 +539,7 @@ function mpesaConfig() {
 function mpesaPhone(value) {
   let phone=String(value||"").replace(/[\s()-]/g,"");
   if(/^0[17]\d{8}$/.test(phone)) phone="254"+phone.slice(1);
-  else if(/^\\+254[17]\d{8}$/.test(phone)) phone=phone.slice(1);
+  else if(/^\+254[17]\d{8}$/.test(phone)) phone=phone.slice(1);
   if(!/^254[17]\d{8}$/.test(phone)) throw new Error("Enter a valid Kenyan mobile number, for example 0712345678.");
   return phone;
 }
@@ -778,7 +778,7 @@ app.get("/api/attendance", requireAdmin, requireDatabase, async (req,res) => {
 
 app.get("/api/attendance/weekly", requireAdmin, requireDatabase, async (req,res) => {
   const requestedStart=String(req.query.weekStart||"").trim();
-  if(requestedStart && !/^\d{4}-\\d{2}-\\d{2}$/.test(requestedStart)) return res.status(400).json({error:"Choose a valid week start date."});
+  if(requestedStart && !/^\d{4}-\d{2}-\d{2}$/.test(requestedStart)) return res.status(400).json({error:"Choose a valid week start date."});
   try {
     const result=await pool.query(`
       WITH selected_week AS (SELECT COALESCE($1::date,date_trunc('week',NOW() AT TIME ZONE 'Africa/Nairobi')::date) AS week_start),
@@ -836,10 +836,10 @@ async function sendEgoSms(phone, message) {
   const password = process.env.EGOSMS_API_PASSWORD;
   const senderId = process.env.EGOSMS_SENDER_ID;
   if (!username || !password || !senderId) throw new Error("EgoSMS is not fully configured. Check the three EGOSMS environment variables in Render.");
-  let number = String(phone || "").replace(/[\\s()+-]/g, "");
-  if (/^0[17]\\d{8}$/.test(number)) number = "254" + number.slice(1);
-  if (/^\\+254[17]\\d{8}$/.test(String(phone || "").trim())) number = String(phone).trim().replace(/^\\+/, "");
-  if (!/^254[17]\\d{8}$/.test(number)) throw new Error("Member phone number is not a valid Kenyan mobile number.");
+  let number = String(phone || "").replace(/[\s()+-]/g, "");
+  if (/^0[17]\d{8}$/.test(number)) number = "254" + number.slice(1);
+  if (/^\+254[17]\d{8}$/.test(String(phone || "").trim())) number = String(phone).trim().replace(/^\+/, "");
+  if (!/^254[17]\d{8}$/.test(number)) throw new Error("Member phone number is not a valid Kenyan mobile number.");
   const response = await fetch("https://www.egosms.co/api/v1/json/", {
     method: "POST",
     headers: { "Content-Type": "application/json", "Accept": "application/json" },
@@ -914,7 +914,7 @@ app.post("/api/inactive-members/send", requireAdmin, requireDatabase, async (req
         [memberId, month]
       );
       if (already.rowCount) { results.push({ memberId, name: member.name, status: "skipped", message: "Already sent this month." }); continue; }
-      const personalized = template.replace(/\\[Member Name\\]/gi, member.name);
+      const personalized = template.replace(/\[Member Name\]/gi, member.name);
       const inserted = await pool.query(
         "INSERT INTO member_reactivation_sms(member_id,message,status,sent_month) VALUES($1,$2,'sending',$3) RETURNING id",
         [memberId, personalized, month]
