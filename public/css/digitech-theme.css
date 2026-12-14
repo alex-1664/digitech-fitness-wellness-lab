@@ -17,3 +17,11 @@ a{color:var(--dt-blue)}.hero,.wallpaper{background-color:var(--dt-navy)}.hero-ca
 .modal{background:rgba(18,59,112,.68)!important}
 .weight-good{background:#E8F7EE;color:#167344}.weight-warn{background:#FFF2E7;color:#A65314}.weight-loss-goal{background:#FFF0E4;color:#B6500A}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+/* DigiTech pink accent: a soft complementary colour alongside the orange brand */
+:root{--dt-pink:#E85D9E;--dt-pink-soft:#FCEAF3;--dt-pink-line:#F3C5DA}
+.card,.panel,.tile,.price,.product-card,.shop-card,.member-card,.wellness-card{accent-color:var(--dt-pink)}
+.card:nth-child(even),.tile:nth-child(even),.wellness-card:nth-child(even){border-top:3px solid var(--dt-pink-line)}
+.badge:not(.expired):not(.warn):not(.weight-good):not(.weight-warn):not(.weight-loss-goal){background:var(--dt-pink-soft);color:#9E285F}
+a:hover{color:var(--dt-pink)!important}
+button.secondary:hover,.secondary:hover,.btn.alt:hover{background:var(--dt-pink)!important;border-color:var(--dt-pink)!important;color:#fff!important}
+input[type=checkbox],input[type=radio]{accent-color:var(--dt-pink)}
