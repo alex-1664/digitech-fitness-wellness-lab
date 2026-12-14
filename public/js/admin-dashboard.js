@@ -12,6 +12,20 @@
     boxes.forEach(box=>box.addEventListener("change",()=>{if(box.checked){boxes.forEach(other=>{if(other!==box)other.checked=false;});if(onSelect)onSelect(box.value);}}));
   }
   const toast = message => { const el=$("toast"); el.textContent=message; el.style.display="block"; setTimeout(()=>el.style.display="none",4500); };
+  // Short confirmation click after a successful attendance check-in.
+  function playAttendanceClick(){
+    try{
+      const AudioCtx=window.AudioContext||window.webkitAudioContext;
+      if(!AudioCtx)return;
+      const ctx=new AudioCtx(),osc=ctx.createOscillator(),gain=ctx.createGain();
+      osc.type="square";osc.frequency.setValueAtTime(1150,ctx.currentTime);
+      gain.gain.setValueAtTime(0.0001,ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.10,ctx.currentTime+0.004);
+      gain.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+0.055);
+      osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+0.06);
+      osc.onended=()=>ctx.close().catch(()=>{});
+    }catch(_e){}
+  }
   const api = async (url, options={}) => {
     const response=await fetch(url,{credentials:"same-origin",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});
     const data=await response.json().catch(()=>({}));
@@ -401,7 +415,7 @@
     }catch(err){toast(err.message);}
   });
   async function attendanceAction(action){
-    try{const result=await api("/api/attendance/"+action,{method:"POST",body:JSON.stringify({memberId:$("aMember").value})});await refresh();toast(result.message);}
+    try{const result=await api("/api/attendance/"+action,{method:"POST",body:JSON.stringify({memberId:$("aMember").value})});await refresh();if(action==="check-in")playAttendanceClick();toast(result.message);}
     catch(err){toast(err.message);}
   }
   $("attendanceForm").addEventListener("submit",e=>{e.preventDefault();attendanceAction("check-in");});
@@ -419,7 +433,7 @@
           if(!qr.memberId||!qr.token)throw new Error("This is not a DigiTech member QR card.");
           const result=await api("/api/attendance/scan",{method:"POST",body:JSON.stringify({memberId:qr.memberId,token:qr.token})});
           $("qrScanStatus").textContent="✓ "+result.name+" — attendance submitted successfully.";
-          toast(result.message);await refresh();
+          playAttendanceClick();toast(result.message);await refresh();
         }catch(err){$("qrScanStatus").textContent=err.message;toast(err.message);}
         finally{setTimeout(()=>{scanBusy=false;},1800);}
       });
@@ -450,6 +464,7 @@
     let saved=0,failed=[];
     for(const memberId of ids){try{await api("/api/attendance/check-in",{method:"POST",body:JSON.stringify({memberId})});saved++;}catch(err){failed.push(memberId+": "+err.message);}}
     await refresh();
+    if(saved>0)playAttendanceClick();
     toast(saved+" member(s) marked present."+ (failed.length?" "+failed.join(" | "):""));
   });
   $("exportAttendance").addEventListener("click",()=>downloadCSV("digitech-attendance.csv",[["Date","Member","Member ID","Check-in","Check-out"],...attendance.map(a=>[a.checkIn,a.name,a.memberId,a.checkIn,a.checkOut||"Still in"])]));
