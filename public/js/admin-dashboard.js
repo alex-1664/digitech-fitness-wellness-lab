@@ -271,72 +271,73 @@
   }
   async function downloadReceipt(p){
     if(!window.jspdf||!window.jspdf.jsPDF){toast("Receipt PDF tool is still loading. Refresh and try again.");return;}
-    if(!window.DIGITECH_RECEIPT_ARTWORK){toast("Original DigiTech receipt artwork is loading. Refresh and try again.");return;}
+    if(!window.DIGITECH_RECEIPT_ARTWORK){toast("DigiTech receipt artwork is loading. Refresh and try again.");return;}
     const {jsPDF}=window.jspdf,doc=new jsPDF({unit:"mm",format:"a6",orientation:"portrait"});
     const W=105,H=148,amount=Number(p.receiptAmount??p.amount??0),method=String(p.receiptMethod||p.method||"Cash");
-    const fmtDate=v=>v?new Date(v+"T12:00:00").toLocaleDateString("en-KE",{timeZone:"Africa/Nairobi",day:"2-digit",month:"short",year:"numeric"}):"—";
+    const paidAt=p.receiptPaidAt||p.paidAt||new Date().toISOString().slice(0,10);
+    const dateNumeric=v=>{const d=new Date(v+"T12:00:00");return isNaN(d)? "—":[String(d.getDate()).padStart(2,"0"),String(d.getMonth()+1).padStart(2,"0"),d.getFullYear()].join("/")};
+    const dateStamp=v=>{const d=new Date(v+"T12:00:00");return isNaN(d)?"—":d.toLocaleDateString("en-KE",{timeZone:"Africa/Nairobi",day:"2-digit",month:"short",year:"numeric"}).toUpperCase()};
     doc.addImage(window.DIGITECH_RECEIPT_ARTWORK,"JPEG",0,0,W,H,undefined,"FAST");
     const ink=[25,35,28];doc.setTextColor(...ink);doc.setFont("helvetica","bold");
-    const receiptNo="DG-"+String(p.id).padStart(6,"0");
-    doc.setFontSize(7.2);doc.text(receiptNo,23,50.1);
-    doc.text(fmtDate(p.receiptPaidAt||p.paidAt),74,50.1,{maxWidth:25});
+    const rawId=String(p.receiptNumber||p.id||"").replace(/^DG-/i,"");
+    const receiptNo=/^\d+$/.test(rawId)?rawId.padStart(5,"0"):("DG-"+rawId.slice(-8).toUpperCase());
+    doc.setFontSize(7.2);doc.text(receiptNo,20.6,48.7,{maxWidth:18});
+    doc.text(dateNumeric(paidAt),70.2,48.7,{maxWidth:18});
     const customerName=String(p.receiptName||p.name||"—").trim();
     let nameSize=8;doc.setFontSize(nameSize);
-    while(doc.getTextWidth(customerName)>64&&nameSize>5.4){nameSize-=0.2;doc.setFontSize(nameSize);}
-    doc.text(customerName,29,55.5,{maxWidth:64});
+    while(doc.getTextWidth(customerName)>61&&nameSize>5.2){nameSize-=0.2;doc.setFontSize(nameSize);}
+    doc.text(customerName,24.5,53.6,{maxWidth:61});
     const normalizedMethod=method.toLowerCase().replace(/[^a-z]/g,"");
-    const mark=normalizedMethod.includes("paybill")?53.2:normalizedMethod.includes("mpesa")?39.1:27.1;
-    doc.setFontSize(8);doc.text("✓",mark,60.3);
-    // Keep gym photographs faint across the complete description table, including its lower rows.
+    const mark=normalizedMethod.includes("paybill")?46.6:normalizedMethod.includes("mpesa")?34.3:24.2;
+    doc.setFont("helvetica","bold");doc.setFontSize(8);doc.text("✓",mark,60.2);
+    // Lighten only the description body so the gym equipment artwork remains visible but text stays clear.
     try{
-      if(doc.GState&&doc.setGState)doc.setGState(new doc.GState({opacity:0.93}));
-      doc.setFillColor(255,255,255);doc.setDrawColor(255,255,255);
-      doc.rect(14.5,64.2,66,40.5,"F");
+      if(doc.GState&&doc.setGState)doc.setGState(new doc.GState({opacity:0.74}));
+      doc.setFillColor(255,255,255);doc.rect(8.2,64.2,79.8,33.8,"F");
       if(doc.GState&&doc.setGState)doc.setGState(new doc.GState({opacity:1}));
     }catch(_e){}
-    // Multiple receipt items may be entered as: Description | Qty | Amount.
-    // Plain descriptions remain supported; no individual amounts are invented.
-    const rawLines=String(p.description||receiptDescription(p)).split(/\\r?\\n/).map(s=>s.trim()).filter(Boolean);
+    // Receipt lines accept one item per line: Description | Qty | Amount.
+    const rawLines=String(p.description||receiptDescription(p)||"").split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
     const items=rawLines.slice(0,6).map(line=>{
       const parts=line.split("|").map(s=>s.trim());
-      if(parts.length>=3&&parts[0]&&Number.isFinite(Number(parts[1]))&&Number.isFinite(Number(parts[2]))){
+      if(parts.length>=3&&parts[0]&&Number.isFinite(Number(parts[parts.length-2]))&&Number.isFinite(Number(parts[parts.length-1]))){
         return {description:parts.slice(0,-2).join(" | "),qty:Number(parts[parts.length-2]),amount:Number(parts[parts.length-1]),hasAmount:true};
       }
       return {description:line,qty:1,amount:null,hasAmount:false};
     });
     const explicitAmounts=items.length>0&&items.every(item=>item.hasAmount);
     const subtotal=explicitAmounts?items.reduce((sum,item)=>sum+item.amount,0):amount;
-    const rowTop=68.2,rowStep=5.9;
-    doc.setFont("helvetica","normal");doc.setFontSize(items.length>3?5.8:6.3);
+    const money=n=>Number(n||0).toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2});
+    const rowTop=69.9,rowStep=4.15;
+    doc.setFont("helvetica","normal");doc.setFontSize(items.length>4?5.2:5.8);
     items.forEach((item,index)=>{
       const y=rowTop+index*rowStep;
-      const descLines=doc.splitTextToSize(item.description,58).slice(0,2);
-      doc.text(String(item.qty),9.5,y);
-      doc.text(descLines,17.5,y,{lineHeightFactor:0.95});
+      const descLines=doc.splitTextToSize(item.description,50).slice(0,2);
+      doc.text(String(item.qty),9.8,y);
+      doc.text(descLines,17.7,y,{lineHeightFactor:0.95});
       if(item.hasAmount){
-        doc.setFont("helvetica","bold");doc.text(item.amount.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2}),96,y,{align:"right"});
+        doc.setFont("helvetica","bold");doc.text(money(item.amount),87.4,y,{align:"right"});
         doc.setFont("helvetica","normal");
       }else if(items.length===1||index===items.length-1){
-        doc.setFont("helvetica","bold");doc.text(amount.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2}),96,y,{align:"right"});
+        doc.setFont("helvetica","bold");doc.text(money(amount),87.4,y,{align:"right"});
         doc.setFont("helvetica","normal");
       }
     });
-    doc.setFont("helvetica","bold");doc.setFontSize(7.5);
-    doc.text(subtotal.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2}),96,107.6,{align:"right"});
-    doc.setFontSize(9);doc.setTextColor(215,78,26);
-    doc.text(amount.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2}),96,112.2,{align:"right"});
+    doc.setFont("helvetica","bold");doc.setFontSize(7.2);
+    doc.text(money(subtotal),87.4,99.8,{align:"right"});
+    doc.setFontSize(8.6);doc.setTextColor(215,78,26);
+    doc.text(money(amount),87.4,104.8,{align:"right"});
     doc.setTextColor(25,35,28);doc.setFont("helvetica","normal");
-    let wordsSize=5.8,wordsLines=[];
+    let wordsSize=5.7,wordsLines=[];
     do{
       doc.setFontSize(wordsSize);
-      wordsLines=doc.splitTextToSize(amountInWords(amount),50);
-      if(wordsLines.length<=3)break;
+      wordsLines=doc.splitTextToSize(amountInWords(amount),57);
+      if(wordsLines.length<=2)break;
       wordsSize-=0.2;
-    }while(wordsSize>=4.8);
-    doc.text(wordsLines.slice(0,3),29,120.2,{lineHeightFactor:1.0});
-    const stampDate=fmtDate(p.receiptPaidAt||p.paidAt);
-    doc.setFont("helvetica","bold");doc.setFontSize(5.2);
-    doc.text(stampDate,81.2,127.1,{align:"center",maxWidth:21});
+    }while(wordsSize>=4.6);
+    doc.text(wordsLines.slice(0,2),26.5,116.4,{lineHeightFactor:1.0});
+    doc.setFont("helvetica","bold");doc.setFontSize(5.0);
+    doc.text(dateStamp(paidAt),69.8,119.0,{align:"center",maxWidth:20});
     doc.save("DigiTech-Official-Receipt-"+receiptNo+".pdf");
   }
   async function loadReceiptBranding(){try{const r=await fetch("/api/site-settings");if(r.ok){const s=await r.json();brandLogo=s.logo||"";}}catch(e){}}
