@@ -29,7 +29,7 @@
     if(page==="register") $("mName").focus();
     if(page==="website") loadWebsiteAnalytics().catch(err=>toast(err.message));
     if(page==="weights") renderWeightTracker();
-    if(page==="attendance") loadInactiveMembers().catch(err=>toast(err.message));
+    if(page==="attendance"){ loadInactiveMembers().catch(err=>toast(err.message)); loadWeeklyAttendance().catch(err=>toast(err.message)); }
   }
   document.querySelectorAll("[data-page]").forEach(btn=>btn.addEventListener("click",()=>showPage(btn.dataset.page)));
   document.querySelectorAll("[data-go]").forEach(btn=>btn.addEventListener("click",()=>showPage(btn.dataset.go)));
