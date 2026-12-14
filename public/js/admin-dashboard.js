@@ -275,69 +275,58 @@
     const {jsPDF}=window.jspdf,doc=new jsPDF({unit:"mm",format:"a6",orientation:"portrait"});
     const W=105,H=148,amount=Number(p.receiptAmount??p.amount??0),method=String(p.receiptMethod||p.method||"Cash");
     const paidAt=p.receiptPaidAt||p.paidAt||new Date().toISOString().slice(0,10);
-    const dateNumeric=v=>{const d=new Date(v+"T12:00:00");return isNaN(d)? "—":[String(d.getDate()).padStart(2,"0"),String(d.getMonth()+1).padStart(2,"0"),d.getFullYear()].join("/")};
-    const dateStamp=v=>{const d=new Date(v+"T12:00:00");return isNaN(d)?"—":d.toLocaleDateString("en-KE",{timeZone:"Africa/Nairobi",day:"2-digit",month:"short",year:"numeric"}).toUpperCase()};
+    const dateObj=v=>new Date(v+"T12:00:00");
+    const dateNumeric=v=>{const d=dateObj(v);return isNaN(d)?"—":[String(d.getDate()).padStart(2,"0"),String(d.getMonth()+1).padStart(2,"0"),d.getFullYear()].join("/")};
+    const dateStamp=v=>{const d=dateObj(v);return isNaN(d)?"—":d.toLocaleDateString("en-KE",{timeZone:"Africa/Nairobi",day:"2-digit",month:"short",year:"numeric"}).toUpperCase()};
     doc.addImage(window.DIGITECH_RECEIPT_ARTWORK,"JPEG",0,0,W,H,undefined,"FAST");
+    // Clear all handwritten/sample transaction details so this is a reusable blank master receipt.
+    doc.setFillColor(255,255,255);
+    [[19,46.0,24,5.0],[69,46.0,22,5.0],[24,51.1,69,5.0],
+     [23.4,57.0,3.5,4.2],[34.1,57.0,3.5,4.2],[45.0,57.0,3.5,4.2],
+     [8.2,75.9,88.5,4.2],[8.2,81.1,88.5,4.2],
+     [55,108.0,34,12.4],[27,123.5,68,5.4],[42,130.0,51,11.0]
+    ].forEach(([x,y,w,h])=>doc.rect(x,y,w,h,"F"));
+    // Restore the receipt writing rules and payment checkboxes.
+    doc.setDrawColor(70,70,70);doc.setLineWidth(0.22);
+    doc.line(19,51.0,42,51.0);doc.line(69,51.0,94,51.0);doc.line(24,56.1,94,56.1);
+    const normalizedMethod=method.toLowerCase().replace(/[^a-z]/g,"");
+    const selected=normalizedMethod.includes("paybill")?2:normalizedMethod.includes("mpesa")?1:0;
+    const checkX=[24.2,34.8,45.7];
+    checkX.forEach((x,index)=>{doc.setDrawColor(45,45,45);doc.rect(x,57.3,2.9,2.9);if(index===selected){doc.setDrawColor(20,55,35);doc.setLineWidth(0.65);doc.line(x+0.45,58.8,x+1.15,59.55);doc.line(x+1.15,59.55,x+2.55,57.85);doc.setLineWidth(0.22);}});
     const ink=[25,35,28];doc.setTextColor(...ink);doc.setFont("helvetica","bold");
     const rawId=String(p.receiptNumber||p.id||"").replace(/^DG-/i,"");
     const receiptNo=/^\d+$/.test(rawId)?rawId.padStart(5,"0"):("DG-"+rawId.slice(-8).toUpperCase());
-    doc.setFontSize(7.2);doc.text(receiptNo,20.6,48.7,{maxWidth:18});
-    doc.text(dateNumeric(paidAt),70.2,48.7,{maxWidth:18});
+    doc.setFontSize(7.0);doc.text(receiptNo,20.0,49.6,{maxWidth:22});
+    doc.text(dateNumeric(paidAt),70.0,49.6,{maxWidth:22});
     const customerName=String(p.receiptName||p.name||"—").trim();
     let nameSize=8;doc.setFontSize(nameSize);
-    while(doc.getTextWidth(customerName)>61&&nameSize>5.2){nameSize-=0.2;doc.setFontSize(nameSize);}
-    doc.text(customerName,24.5,53.6,{maxWidth:61});
-    const normalizedMethod=method.toLowerCase().replace(/[^a-z]/g,"");
-    const mark=normalizedMethod.includes("paybill")?46.6:normalizedMethod.includes("mpesa")?34.3:24.2;
-    doc.setFont("helvetica","bold");doc.setFontSize(8);doc.text("✓",mark,60.2);
-    // Lighten only the description body so the gym equipment artwork remains visible but text stays clear.
-    try{
-      if(doc.GState&&doc.setGState)doc.setGState(new doc.GState({opacity:0.74}));
-      doc.setFillColor(255,255,255);doc.rect(8.2,64.2,79.8,33.8,"F");
-      if(doc.GState&&doc.setGState)doc.setGState(new doc.GState({opacity:1}));
-    }catch(_e){}
-    // Receipt lines accept one item per line: Description | Qty | Amount.
+    while(doc.getTextWidth(customerName)>67&&nameSize>5.0){nameSize-=0.2;doc.setFontSize(nameSize);}
+    doc.text(customerName,25.0,54.9,{maxWidth:67});
+    // Keep the gym photography faintly visible behind the description rows.
+    try{if(doc.GState&&doc.setGState)doc.setGState(new doc.GState({opacity:0.74}));doc.setFillColor(255,255,255);doc.rect(8.2,64.2,79.8,33.8,"F");if(doc.GState&&doc.setGState)doc.setGState(new doc.GState({opacity:1}));}catch(_e){}
     const rawLines=String(p.description||receiptDescription(p)||"").split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
-    const items=rawLines.slice(0,6).map(line=>{
+    const items=rawLines.slice(0,5).map(line=>{
       const parts=line.split("|").map(s=>s.trim());
-      if(parts.length>=3&&parts[0]&&Number.isFinite(Number(parts[parts.length-2]))&&Number.isFinite(Number(parts[parts.length-1]))){
-        return {description:parts.slice(0,-2).join(" | "),qty:Number(parts[parts.length-2]),amount:Number(parts[parts.length-1]),hasAmount:true};
-      }
+      if(parts.length>=3&&parts[0]&&Number.isFinite(Number(parts[parts.length-2]))&&Number.isFinite(Number(parts[parts.length-1])))return {description:parts.slice(0,-2).join(" | "),qty:Number(parts[parts.length-2]),amount:Number(parts[parts.length-1]),hasAmount:true};
       return {description:line,qty:1,amount:null,hasAmount:false};
     });
     const explicitAmounts=items.length>0&&items.every(item=>item.hasAmount);
     const subtotal=explicitAmounts?items.reduce((sum,item)=>sum+item.amount,0):amount;
     const money=n=>Number(n||0).toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2});
-    const rowTop=69.9,rowStep=4.15;
-    doc.setFont("helvetica","normal");doc.setFontSize(items.length>4?5.2:5.8);
+    const rowTop=77.2,rowStep=5.15;
+    doc.setFont("helvetica","normal");doc.setFontSize(items.length>4?5.1:5.8);
     items.forEach((item,index)=>{
-      const y=rowTop+index*rowStep;
-      const descLines=doc.splitTextToSize(item.description,50).slice(0,2);
-      doc.text(String(item.qty),9.8,y);
-      doc.text(descLines,17.7,y,{lineHeightFactor:0.95});
-      if(item.hasAmount){
-        doc.setFont("helvetica","bold");doc.text(money(item.amount),87.4,y,{align:"right"});
-        doc.setFont("helvetica","normal");
-      }else if(items.length===1||index===items.length-1){
-        doc.setFont("helvetica","bold");doc.text(money(amount),87.4,y,{align:"right"});
-        doc.setFont("helvetica","normal");
-      }
+      const y=rowTop+index*rowStep,descLines=doc.splitTextToSize(item.description,49).slice(0,2);
+      doc.text(String(item.qty),9.8,y);doc.text(descLines,17.7,y,{lineHeightFactor:0.95});
+      if(item.hasAmount){doc.setFont("helvetica","bold");doc.text(money(item.amount),87.4,y,{align:"right"});doc.setFont("helvetica","normal");}
+      else if(items.length===1||index===items.length-1){doc.setFont("helvetica","bold");doc.text(money(amount),87.4,y,{align:"right"});doc.setFont("helvetica","normal");}
     });
-    doc.setFont("helvetica","bold");doc.setFontSize(7.2);
-    doc.text(money(subtotal),87.4,99.8,{align:"right"});
-    doc.setFontSize(8.6);doc.setTextColor(215,78,26);
-    doc.text(money(amount),87.4,104.8,{align:"right"});
+    doc.setFont("helvetica","bold");doc.setFontSize(7.2);doc.text(money(subtotal),87.4,112.0,{align:"right"});
+    doc.setFontSize(8.6);doc.setTextColor(215,78,26);doc.text(money(amount),87.4,117.4,{align:"right"});
     doc.setTextColor(25,35,28);doc.setFont("helvetica","normal");
-    let wordsSize=5.7,wordsLines=[];
-    do{
-      doc.setFontSize(wordsSize);
-      wordsLines=doc.splitTextToSize(amountInWords(amount),57);
-      if(wordsLines.length<=2)break;
-      wordsSize-=0.2;
-    }while(wordsSize>=4.6);
-    doc.text(wordsLines.slice(0,2),26.5,116.4,{lineHeightFactor:1.0});
-    doc.setFont("helvetica","bold");doc.setFontSize(5.0);
-    doc.text(dateStamp(paidAt),69.8,119.0,{align:"center",maxWidth:20});
+    let wordsSize=5.7,wordsLines=[];do{doc.setFontSize(wordsSize);wordsLines=doc.splitTextToSize(amountInWords(amount),58);if(wordsLines.length<=2)break;wordsSize-=0.2;}while(wordsSize>=4.6);
+    doc.text(wordsLines.slice(0,2),27.5,127.0,{lineHeightFactor:1.0});
+    doc.setFont("helvetica","bold");doc.setFontSize(5.0);doc.text(dateStamp(paidAt),69.8,133.0,{align:"center",maxWidth:20});
     doc.save("DigiTech-Official-Receipt-"+receiptNo+".pdf");
   }
   async function loadReceiptBranding(){try{const r=await fetch("/api/site-settings");if(r.ok){const s=await r.json();brandLogo=s.logo||"";}}catch(e){}}
