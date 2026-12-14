@@ -284,13 +284,13 @@
     // Lightly wash out only the illustration area so descriptions remain easy to read.
     try{
       doc.setGState(new doc.GState({opacity:0.48}));
-      doc.setFillColor(255,255,255);doc.rect(7.5,69.5,90.0,35.0,"F");
+      doc.setFillColor(255,255,255);doc.rect(7.5,70.7,92.0,32.3,"F");
       doc.setGState(new doc.GState({opacity:1}));
     }catch(e){}
     // Restore the original table grid over the softened illustration.
     doc.setDrawColor(174,180,176);doc.setLineWidth(0.18);
-    [7.5,17.0,78.2,97.8].forEach(x=>doc.line(x,69.3,x,104.8));
-    [69.3,73.5,78.7,83.8,89.0,94.2,99.4,104.8].forEach(y=>doc.line(7.5,y,97.8,y));
+    [7.5,17.4,79.5,99.5].forEach(x=>doc.line(x,70.6,x,103.0));
+    [70.6,74.8,79.5,84.3,88.9,93.7,98.4,103.0].forEach(y=>doc.line(7.5,y,99.5,y));
     // Receipt number and date occupy the blank lines in the supplied master.
     const rawId=String(p.receiptNumber||p.id||"").replace(/^DG-/i,"");
     const receiptNo=/^\\d+$/.test(rawId)?rawId.padStart(5,"0"):("DG-"+rawId.slice(-8).toUpperCase());
@@ -304,7 +304,7 @@
     // Tick only the selected payment method; all original printed boxes remain untouched.
     const normalizedMethod=method.toLowerCase().replace(/[^a-z]/g,"");
     const selected=normalizedMethod.includes("paybill")?2:normalizedMethod.includes("mpesa")?1:0;
-    const boxes=[{x:26.9,y:57.9},{x:44.3,y:57.9},{x:57.5,y:57.9}];
+    const boxes=[{x:27.2,y:59.4},{x:39.1,y:59.4},{x:52.4,y:59.4}];
     const b=boxes[selected];doc.setDrawColor(18,54,104);doc.setLineWidth(0.75);
     doc.line(b.x,b.y+1.1,b.x+1.0,b.y+2.0);doc.line(b.x+1.0,b.y+2.0,b.x+3.1,b.y-0.4);
     // Enter descriptions and amounts in the existing rows.
@@ -317,10 +317,10 @@
     });
     const itemized=items.length>0&&items.every(x=>x.hasAmount);
     const subtotal=itemized?items.reduce((n,x)=>n+x.amount,0):amount;
-    const rowY=[72.2,77.4,82.6,87.8,93.0,98.2,103.0];
+    const rowY=[72.7,77.3,81.9,86.5,91.1,95.7,100.3];
     doc.setTextColor(22,36,55);doc.setFont("helvetica","italic");
     items.forEach((item,index)=>{
-      const y=rowY[index];if(y>103.2)return;
+      const y=rowY[index];if(y>101.0)return;
       doc.setFontSize(6.8);doc.text(String(item.qty),12.3,y,{align:"center"});
       let fs=6.8;while(fs>5.0){doc.setFontSize(fs);if(doc.getTextWidth(item.description)<=58)break;fs-=0.2;}
       doc.text(doc.splitTextToSize(item.description,58).slice(0,1),18.5,y);
@@ -329,17 +329,17 @@
     });
     // Subtotal and total are printed in the original summary boxes.
     doc.setFont("helvetica","italic");doc.setTextColor(20,34,55);doc.setFontSize(8.0);
-    doc.text(money(subtotal),96.2,108.4,{align:"right"});
+    doc.text(money(subtotal),98.5,109.4,{align:"right"});
     doc.setFont("helvetica","italic");doc.setFontSize(8.2);
-    doc.text(money(amount),96.2,112.9,{align:"right"});
+    doc.text(money(amount),98.5,113.9,{align:"right"});
     // Amount in words is written on the original lower line, not in numerals.
     doc.setFont("helvetica","italic");let wordsSize=7.0;
     const words=amountInWords(amount);
     while(wordsSize>5.0){doc.setFontSize(wordsSize);if(doc.getTextWidth(words)<=68)break;wordsSize-=0.2;}
-    doc.text(words,29.0,120.0,{maxWidth:68});
+    doc.text(words,29.3,123.3,{maxWidth:68});
     // The original oval PAID stamp is already part of the artwork; fill only its date line.
     doc.setFont("helvetica","bold");doc.setFontSize(4.4);doc.setTextColor(154,24,38);
-    doc.text(dateStamp(paidAt),84.8,128.4,{align:"center",maxWidth:14});
+    doc.text(dateStamp(paidAt),84.8,130.2,{align:"center",maxWidth:14});
     doc.save("DigiTech-Official-Receipt-"+receiptNo+".pdf");
   }
   async function loadReceiptBranding(){try{const r=await fetch("/api/site-settings");if(r.ok){const s=await r.json();brandLogo=s.logo||"";}}catch(e){}}
