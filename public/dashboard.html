@@ -176,6 +176,28 @@ button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange)
 <div class="panel"><h2>Today's attendance checklist</h2><div class="toolbar"><input id="attendanceSearch" placeholder="Find member by name or ID"><button class="primary" id="markSelectedPresent" type="button">Mark selected present</button></div><div class="table-wrap"><table><thead><tr><th>Select</th><th>Member</th><th>Member ID</th><th>Plan</th><th>Today's status</th></tr></thead><tbody id="attendanceChecklistBody"></tbody></table></div><p class="sub">Tick members who are present, then select “Mark selected present”. Already recorded members are locked for today.</p></div>
 <div class="grid2"><div class="panel"><h2>Today's attendance</h2><div class="metric" id="todayAttendance">0</div><div class="metric-note">Members checked in today</div></div><div class="panel"><h2>Attendance actions</h2><button class="secondary" id="exportAttendance" type="button">Export attendance CSV</button><p class="sub">Download a copy of the attendance history for your records.</p></div></div>
 <div class="panel"><h2>Weekly attendance &amp; member remarks</h2><p class="sub">Attendance is totalled Monday to Sunday. Each member is counted once per day.</p><div class="toolbar"><label for="attendanceWeekStart">Week starting (Monday)</label><input type="date" id="attendanceWeekStart"><button class="secondary" id="currentAttendanceWeek" type="button">This week</button><button class="secondary" id="exportWeeklyAttendance" type="button">Export weekly report</button></div><div class="grid2"><div class="panel"><div class="metric" id="weeklyMemberCount">0</div><div class="metric-note">Members in report</div></div><div class="panel"><div class="metric" id="weeklyVisitTotal">0</div><div class="metric-note">Total visits this week</div></div></div><p class="sub" id="weeklyAttendanceRange"></p><div class="table-wrap"><table><thead><tr><th>Member</th><th>Member ID</th><th>Plan</th><th>Days attended</th><th>Remarks</th></tr></thead><tbody id="weeklyAttendanceBody"></tbody></table></div></div>
+
+<div class="panel" id="inactiveFollowupPanel">
+  <h2>Inactive Members Follow-up</h2>
+  <p class="sub">Find members who have not checked in for the selected number of days. Members with no attendance history are measured from their registration date.</p>
+  <div class="toolbar">
+    <label for="inactiveDaysFilter">Away for at least</label>
+    <select id="inactiveDaysFilter"><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option><option value="60">60 days</option></select>
+    <button class="secondary" id="refreshInactiveMembers" type="button">Refresh list</button>
+    <button class="secondary" id="inactiveSmsHistoryBtn" type="button">SMS history</button>
+  </div>
+  <div class="notice">Monthly limit: one accepted reactivation SMS per member per calendar month. Failed messages can be retried. EgoSMS acceptance is recorded separately from final delivery confirmation.</div>
+  <div class="field full" style="margin-bottom:12px">
+    <label for="inactiveSmsMessage">Follow-up SMS message — use [Member Name] for automatic personalization</label>
+    <textarea id="inactiveSmsMessage" maxlength="1000">Hello [Member Name], we miss you at DigiTech Fitness & Wellness Lab! Your fitness journey matters. Come back and let's continue working towards your goals. We look forward to welcoming you! — DigiTech Ishiara</textarea>
+  </div>
+  <div class="actions" style="margin-bottom:12px">
+    <button class="primary" id="sendInactiveSelected" type="button">Send SMS to selected</button>
+    <span class="sub" id="inactiveFollowupSummary">Loading inactive members…</span>
+  </div>
+  <div class="table-wrap"><table><thead><tr><th><input type="checkbox" id="selectAllInactive" aria-label="Select all eligible members"></th><th>Member</th><th>Phone</th><th>Last attendance</th><th>Days away</th><th>Last SMS</th><th>Action</th></tr></thead><tbody id="inactiveMembersBody"><tr><td colspan="7" class="empty">Loading…</td></tr></tbody></table></div>
+  <div id="inactiveSmsHistory" class="hidden" style="margin-top:18px"><h3>Reactivation SMS history</h3><div class="table-wrap"><table><thead><tr><th>Date</th><th>Member</th><th>Phone</th><th>Status</th><th>Provider reference</th></tr></thead><tbody id="inactiveSmsHistoryBody"></tbody></table></div></div>
+</div>
 <div class="panel"><h2>Attendance history</h2><div class="table-wrap"><table><thead><tr><th>Date</th><th>Member</th><th>Member ID</th><th>Check-in</th><th>Check-out</th></tr></thead><tbody id="attendanceBody"></tbody></table></div></div>
 </section>
 <section class="section" id="page-reports">
