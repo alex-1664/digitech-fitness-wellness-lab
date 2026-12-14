@@ -85,6 +85,7 @@ async function initializeDatabase() {
     )
   `);
   await pool.query("ALTER TABLE payments ADD COLUMN IF NOT EXISTS receipt_name TEXT NOT NULL DEFAULT ''");
+  await pool.query("ALTER TABLE payments ADD COLUMN IF NOT EXISTS receipt_amount NUMERIC(10,2)");
   await pool.query("ALTER TABLE payments ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT ''");
   await pool.query(`
     CREATE TABLE IF NOT EXISTS mpesa_transactions (
@@ -660,7 +661,7 @@ app.get("/api/mpesa/status/:reference", requireAdmin, requireDatabase, async (re
 
 app.get("/api/payments", requireAdmin, requireDatabase, async (req,res) => {
   try {
-    const result = await pool.query(`SELECT p.id,p.member_id AS "memberId",m.name,p.amount,p.payment_type AS "paymentType",p.method,p.reference,p.paid_at AS "paidAt",p.plan_at_payment AS "planAtPayment",p.subscription_month AS "subscriptionMonth",p.period_start_date AS "periodStartDate",p.period_end_date AS "periodEndDate",p.receipt_name AS "receiptName",p.description,m.phone FROM payments p JOIN members m ON m.member_id=p.member_id ORDER BY p.paid_at DESC LIMIT 500`);
+    const result = await pool.query(`SELECT p.id,p.member_id AS "memberId",m.name,p.amount,p.payment_type AS "paymentType",p.method,p.reference,p.paid_at AS "paidAt",p.plan_at_payment AS "planAtPayment",p.subscription_month AS "subscriptionMonth",p.period_start_date AS "periodStartDate",p.period_end_date AS "periodEndDate",p.receipt_name AS "receiptName",p.receipt_amount AS "receiptAmount",p.description,m.phone FROM payments p JOIN members m ON m.member_id=p.member_id ORDER BY p.paid_at DESC LIMIT 500`);
     res.json(result.rows);
   } catch(error) { console.error("Payments list failed:",error.message); res.status(500).json({error:"Could not load payments."}); }
 });
@@ -669,9 +670,10 @@ app.put("/api/payments/:id/receipt", requireAdmin, requireDatabase, async (req,r
   const id=String(req.params.id||"");
   const receiptName=String(req.body.receiptName||"").trim().slice(0,120);
   const description=String(req.body.description||"").trim().slice(0,180);
-  if(!/^\d+$/.test(id)||!receiptName||!description) return res.status(400).json({error:"Enter the customer's name and receipt description."});
+  const receiptAmount=Number(req.body.receiptAmount);
+  if(!/^\d+$/.test(id)||!receiptName||!description||!Number.isFinite(receiptAmount)||receiptAmount<=0) return res.status(400).json({error:"Enter a valid receipt amount, customer name and description."});
   try {
-    const result=await pool.query('UPDATE payments SET receipt_name=$2,description=$3 WHERE id=$1 RETURNING id,receipt_name AS "receiptName",description',[id,receiptName,description]);
+    const result=await pool.query('UPDATE payments SET receipt_name=$2,description=$3,receipt_amount=$4 WHERE id=$1 RETURNING id,receipt_name AS "receiptName",description,receipt_amount AS "receiptAmount"',[id,receiptName,description,receiptAmount]);
     if(!result.rowCount) return res.status(404).json({error:"Payment record not found."});
     res.json({ok:true,message:"Receipt details saved.",receipt:result.rows[0]});
   } catch(error){console.error("Receipt details update failed:",error.message);res.status(500).json({error:"Could not save receipt details."});}
