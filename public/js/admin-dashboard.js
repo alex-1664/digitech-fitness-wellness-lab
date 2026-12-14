@@ -224,7 +224,7 @@
   }
   async function loadInactiveSmsHistory(){
     const rows=await api("/api/inactive-members/sms-history");
-    $("inactiveSmsHistoryBody").innerHTML=rows.map(row=>'<tr><td>'+dateOnly(row.sentAt)+'</td><td>'+safe(row.name)+'<br><small>'+safe(row.memberId)+'</small></td><td>'+safe(row.phone)+'</td><td><span class="badge '+(row.status==="failed"?"expired":row.status==="submitted"?"warn":"")+'">'+safe(row.status)+'</span></td><td>'+safe(row.providerReference||"—")+'</td></tr>').join("")||'<tr><td colspan="5" class="empty">No reactivation SMS history yet.</td></tr>';
+    $("inactiveSmsHistoryBody").innerHTML=rows.map(row=>'<tr><td>'+dateOnly(row.sentAt)+'</td><td>'+safe(row.name)+'<br><small>'+safe(row.memberId)+'</small></td><td>'+safe(row.phone)+'</td><td><span class="badge '+(row.status==="failed"||row.status==="undelivered"?"expired":row.status==="submitted"?"warn":"")+'">'+safe(row.status)+'</span></td><td>'+dateOnly(row.deliveryStatusAt)+'</td><td>'+safe(row.providerReference||"—")+'</td></tr>').join("")||'<tr><td colspan="6" class="empty">No reactivation SMS history yet.</td></tr>';
     $("inactiveSmsHistory").classList.remove("hidden");
   }
 
