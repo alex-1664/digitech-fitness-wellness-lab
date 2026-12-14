@@ -50,7 +50,7 @@
   $("refreshSiteAnalytics").addEventListener("click",()=>loadWebsiteAnalytics().then(()=>toast("Visitor statistics refreshed.")).catch(e=>toast(e.message)));
   function isExpired(m){return Boolean(m.expiresOn && new Date(m.expiresOn+"T00:00:00") < new Date(new Date().toISOString().slice(0,10)+"T00:00:00"));}
   function status(m){return isExpired(m)?"Expired":m.expiresOn?"Active":"Expiry not set";}
-  function badge(m){return isExpired(m)?'<span class="badge expired">Expired</span>':m.expiresOn?'<span class="badge">Active</span>':'<span class="badge warn">Not set</span>';}
+  function badge(m){return isExpired(m)?'<span class="badge inactive">❤️ Inactive</span>':m.expiresOn?'<span class="badge active">💚 Active</span>':'<span class="badge warn">Not set</span>';}
   let planChart = null, revenueChart = null, weightChart = null;
   function renderCharts(){
     if(!window.Chart) return;
@@ -65,7 +65,7 @@
     $("regTotal").textContent=money(members.reduce((n,m)=>n+Number(m.regFee||0),0));
     $("membershipTotal").textContent=money(members.reduce((n,m)=>n+Number(m.membershipFee||0),0));
     const expired=members.filter(isExpired).length, noExpiry=members.filter(m=>!m.expiresOn).length, active=members.length-expired-noExpiry;
-    $("statusSummary").innerHTML='<div class="actions"><span class="badge">Active: '+active+'</span><span class="badge warn">Expiry not set: '+noExpiry+'</span><span class="badge expired">Expired: '+expired+'</span></div><p class="sub">Legacy records without an expiry date are shown separately in the member list.</p>';
+    $("statusSummary").innerHTML='<div class="actions"><span class="badge">Active: '+active+'</span><span class="badge warn">Expiry not set: '+noExpiry+'</span><span class="badge expired">Inactive: '+expired+'</span></div><p class="sub">Legacy records without an expiry date are shown separately in the member list.</p>';
     $("recentBody").innerHTML=members.slice(0,6).map(m=>'<tr><td>'+safe(m.name)+'</td><td>'+safe(m.id)+'</td><td>'+safe(m.phone)+'</td><td>'+safe(m.gender||"Not recorded")+'</td><td>'+safe(m.plan)+'</td><td>'+dateOnly(m.regDate)+'</td></tr>').join("")||'<tr><td colspan="5" class="empty">No members registered yet.</td></tr>';
     $("rMembers").textContent=members.length;
     $("rReg").textContent=money(members.reduce((n,m)=>n+Number(m.regFee||0),0));
