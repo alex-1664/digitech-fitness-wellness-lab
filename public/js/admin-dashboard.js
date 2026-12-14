@@ -145,8 +145,9 @@
   function openReceiptEditor(id,downloadAfter=false){
     const p=payments.find(x=>String(x.id)===String(id));if(!p)return;
     activeReceiptId=String(p.id);$("rNumber").value="DG-"+String(p.id).padStart(6,"0");
-    $("rDate").value=String(p.paidAt||"").slice(0,10);$("rName").value=p.receiptName||p.name||"";
-    $("rMethod").value=/m-?pesa/i.test(p.method)?"M-Pesa":/paybill/i.test(p.method)?"Paybill":"Cash";
+    $("rDate").value=String(p.receiptPaidAt||p.paidAt||"").slice(0,10);$("rName").value=p.receiptName||p.name||"";
+    const receiptMethod=p.receiptMethod||p.method;
+    $("rMethod").value=/m-?pesa/i.test(receiptMethod)?"M-Pesa":/paybill/i.test(receiptMethod)?"Paybill":"Cash";
     $("rAmount").value=Number(p.receiptAmount??p.amount??0).toFixed(2);$("rDescription").value=p.description||receiptDescription(p);
     $("receiptEditStatus").textContent="The paid-stamp date is automatic and uses the current Kenya date.";
     $("receiptModal").classList.remove("hidden");
@@ -157,9 +158,8 @@
     const receiptName=$("rName").value.trim(),description=$("rDescription").value.trim(),paidAt=$("rDate").value,method=$("rMethod").value,receiptAmount=Number($("rAmount").value);
     if(!receiptName||!description||!paidAt||!Number.isFinite(receiptAmount)||receiptAmount<=0){toast("Enter a valid receipt amount, customer name, payment date and description.");return false;}
     try{
-      await api("/api/payments/"+encodeURIComponent(activeReceiptId)+"/receipt",{method:"PUT",body:JSON.stringify({receiptName,description,receiptAmount})});
-      await api("/api/payments/"+encodeURIComponent(activeReceiptId),{method:"PUT",body:JSON.stringify({amount:Number(p.amount),paymentType:p.paymentType,method,reference:p.reference||"",paidAt,periodStartDate:p.periodStartDate||"",periodEndDate:p.periodEndDate||""})});
-      p.receiptName=receiptName;p.description=description;p.receiptAmount=receiptAmount;p.method=method;p.paidAt=paidAt;
+      await api("/api/payments/"+encodeURIComponent(activeReceiptId)+"/receipt",{method:"PUT",body:JSON.stringify({receiptName,description,receiptAmount,receiptMethod:method,receiptPaidAt:paidAt})});
+      p.receiptName=receiptName;p.description=description;p.receiptAmount=receiptAmount;p.receiptMethod=method;p.receiptPaidAt=paidAt;
       renderPayments();$("receiptEditStatus").textContent="Saved. The updated receipt is ready.";toast("Receipt details saved.");return true;
     }catch(err){toast(err.message);return false;}
   }
@@ -256,13 +256,13 @@
     if(!window.jspdf||!window.jspdf.jsPDF){toast("Receipt PDF tool is still loading. Refresh and try again.");return;}
     if(!window.DIGITECH_RECEIPT_ARTWORK){toast("Original DigiTech receipt artwork is loading. Refresh and try again.");return;}
     const {jsPDF}=window.jspdf,doc=new jsPDF({unit:"mm",format:"a6",orientation:"portrait"});
-    const W=105,H=148,amount=Number(p.receiptAmount??p.amount??0),method=String(p.method||"Cash");
+    const W=105,H=148,amount=Number(p.receiptAmount??p.amount??0),method=String(p.receiptMethod||p.method||"Cash");
     const fmtDate=v=>v?new Date(v+"T12:00:00").toLocaleDateString("en-KE",{timeZone:"Africa/Nairobi",day:"2-digit",month:"short",year:"numeric"}):"—";
     doc.addImage(window.DIGITECH_RECEIPT_ARTWORK,"JPEG",0,0,W,H,undefined,"FAST");
     const ink=[25,35,28];doc.setTextColor(...ink);doc.setFont("helvetica","bold");
     const receiptNo="DG-"+String(p.id).padStart(6,"0");
     doc.setFontSize(7.2);doc.text(receiptNo,23,50.1);
-    doc.text(fmtDate(p.paidAt),74,50.1,{maxWidth:25});
+    doc.text(fmtDate(p.receiptPaidAt||p.paidAt),74,50.1,{maxWidth:25});
     // Fit long customer names inside the printed "Received from" field.
     const customerName=String(p.receiptName||p.name||"—").trim();
     let nameSize=8;
