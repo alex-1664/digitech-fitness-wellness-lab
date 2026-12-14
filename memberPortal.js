@@ -4,6 +4,7 @@ const { generateRegistrationOptions, verifyRegistrationResponse, generateAuthent
 const MEMBER_COOKIE = "digitech_member";
 const MEMBER_TTL = 7 * 24 * 60 * 60;
 const memberLoginAttempts = new Map();
+const otpRequestAttempts = new Map();
 
 function safeEqual(a, b) {
   const left = Buffer.from(String(a || ""));
@@ -172,6 +173,10 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
   }
 
   app.post("/api/member-auth/forgot-password/request", requireDatabase, async (req,res) => {
+    const ip = String(req.ip || "unknown");
+    const now = Date.now();
+    const recentRequests = (otpRequestAttempts.get(ip) || []).filter(t => now - t < 30 * 60 * 1000);
+    if (recentRequests.length >= 5) return res.status(429).json({error:"Too many password reset requests from this connection. Try again in 30 minutes."});
     const memberId = String(req.body.memberId || "").trim();
     if (!memberId || memberId.length > 80) return res.status(400).json({error:"Enter your member ID."});
     try {
@@ -182,6 +187,8 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
       const old = await pool.query("SELECT last_sent_at FROM member_password_otps WHERE member_id=$1",[memberId]);
       if (old.rowCount && Date.now() - new Date(old.rows[0].last_sent_at).getTime() < 60000) return res.status(429).json({error:"Please wait one minute before requesting another OTP."});
       if (!process.env.MACRASMS_API_KEY || !process.env.MACRASMS_SENDER_ID) return res.status(503).json({error:"SMS delivery is not configured yet. DigiTech admin must configure the SMS provider in Render."});
+      recentRequests.push(now);
+      otpRequestAttempts.set(ip, recentRequests);
       const code = String(crypto.randomInt(100000,1000000));
       await pool.query("INSERT INTO member_password_otps(member_id,code_hash,expires_at,attempts,last_sent_at) VALUES($1,$2,NOW()+INTERVAL '5 minutes',0,NOW()) ON CONFLICT(member_id) DO UPDATE SET code_hash=EXCLUDED.code_hash,expires_at=EXCLUDED.expires_at,attempts=0,last_sent_at=NOW()",[memberId,otpHash(memberId,code)]);
       try { await sendMemberOtp(phone,code); }
@@ -193,7 +200,7 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
   app.post("/api/member-auth/forgot-password/verify", requireDatabase, async (req,res) => {
     const memberId=String(req.body.memberId||"").trim(), code=String(req.body.otp||"").trim(), next=String(req.body.newPassword||"");
     if(!memberId || !/^\d{6}$/.test(code)) return res.status(400).json({error:"Enter your member ID and the 6-digit OTP."});
-    if(next.length<4 || next.length>200) return res.status(400).json({error:"Your new password must contain at least 4 characters."});
+    if(next.length<10 || next.length>200) return res.status(400).json({error:"Your new password must contain at least 10 characters."});
     try {
       const result=await pool.query("SELECT code_hash,expires_at,attempts FROM member_password_otps WHERE member_id=$1",[memberId]);
       if(!result.rowCount) return res.status(400).json({error:"OTP is missing or expired. Request a new code."});
@@ -284,7 +291,7 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
   app.post("/api/member-auth/change-password", requireDatabase, requireMember, async (req, res) => {
     const current = String(req.body.currentPassword || "");
     const next = String(req.body.newPassword || "");
-    if (next.length < 4 || next.length > 200) return res.status(400).json({ error: "Your new password must contain at least 4 characters." });
+    if (next.length < 10 || next.length > 200) return res.status(400).json({ error: "Your new password must contain at least 10 characters." });
     try {
       const saved = await pool.query("SELECT password_hash FROM member_accounts WHERE member_id=$1", [req.memberAccount.member_id]);
       if (!verifyPassword(current, saved.rows[0].password_hash)) return res.status(401).json({ error: "Current password is incorrect." });
@@ -370,7 +377,7 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
   app.post("/api/admin/member-accounts", requireAdmin, requireDatabase, async (req, res) => {
     const memberId = String(req.body.memberId || "").trim();
     const temporaryPassword = String(req.body.temporaryPassword || "");
-    if (!memberId || temporaryPassword.length < 4 || temporaryPassword.length > 200) return res.status(400).json({ error: "Choose a member and enter a temporary password of at least 4 characters." });
+    if (!memberId || temporaryPassword.length < 10 || temporaryPassword.length > 200) return res.status(400).json({ error: "Choose a member and enter a temporary password of at least 10 characters." });
     try {
       const member = await pool.query("SELECT member_id,name FROM members WHERE member_id=$1", [memberId]);
       if (!member.rowCount) return res.status(404).json({ error: "Member not found. Register the member first." });
@@ -385,7 +392,7 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
 
   app.post("/api/admin/member-accounts/:id/reset-password", requireAdmin, requireDatabase, async (req, res) => {
     const temporaryPassword = String(req.body.temporaryPassword || "");
-    if (temporaryPassword.length < 4 || temporaryPassword.length > 200) return res.status(400).json({ error: "Temporary password must contain at least 4 characters." });
+    if (temporaryPassword.length < 10 || temporaryPassword.length > 200) return res.status(400).json({ error: "Temporary password must contain at least 10 characters." });
     try {
       const result = await pool.query("UPDATE member_accounts SET password_hash=$2,must_change_password=TRUE,active=TRUE,updated_at=NOW() WHERE member_id=$1 RETURNING member_id", [req.params.id, passwordHash(temporaryPassword)]);
       if (!result.rowCount) return res.status(404).json({ error: "Member portal account not found." });
