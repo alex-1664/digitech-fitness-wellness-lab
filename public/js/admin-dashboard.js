@@ -280,37 +280,51 @@
     const receiptNo="DG-"+String(p.id).padStart(6,"0");
     doc.setFontSize(7.2);doc.text(receiptNo,23,50.1);
     doc.text(fmtDate(p.receiptPaidAt||p.paidAt),74,50.1,{maxWidth:25});
-    // Keep the customer name clearly separated from the "Received From:" label.
     const customerName=String(p.receiptName||p.name||"—").trim();
-    let nameSize=8;
-    doc.setFontSize(nameSize);
+    let nameSize=8;doc.setFontSize(nameSize);
     while(doc.getTextWidth(customerName)>64&&nameSize>5.4){nameSize-=0.2;doc.setFontSize(nameSize);}
     doc.text(customerName,29,55.5,{maxWidth:64});
-    // Select the payment tick from the saved payment method, including common M-Pesa spellings.
     const normalizedMethod=method.toLowerCase().replace(/[^a-z]/g,"");
     const mark=normalizedMethod.includes("paybill")?53.2:normalizedMethod.includes("mpesa")?39.1:27.1;
     doc.setFontSize(8);doc.text("✓",mark,60.3);
-    // Fade the gym photographs throughout the full DESCRIPTION column, down to its bottom.
-    // The rest of the receipt artwork remains untouched.
+    // Keep gym photographs faint across the complete description table, including its lower rows.
     try{
-      if(doc.GState&&doc.setGState)doc.setGState(new doc.GState({opacity:0.90}));
+      if(doc.GState&&doc.setGState)doc.setGState(new doc.GState({opacity:0.93}));
       doc.setFillColor(255,255,255);doc.setDrawColor(255,255,255);
       doc.rect(14.5,64.2,66,40.5,"F");
       if(doc.GState&&doc.setGState)doc.setGState(new doc.GState({opacity:1}));
     }catch(_e){}
-    const description=String(p.description||receiptDescription(p));
-    doc.setFont("helvetica","normal");doc.setFontSize(6.5);
-    const descriptionLines=doc.splitTextToSize(description,59).slice(0,3);
-    // Print the description inside the first ruled description box, not in the heading.
-    doc.text(descriptionLines,17.5,68.2,{lineHeightFactor:1.05});
-    doc.setFont("helvetica","bold");doc.setFontSize(7.2);
-    doc.text("1",9.5,68.2);
-    const money=" "+amount.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2});
-    doc.text(money,96,68.2,{align:"right"});
-    doc.setFontSize(7.5);doc.text(amount.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2}),96,107.6,{align:"right"});
+    // Multiple receipt items may be entered as: Description | Qty | Amount.
+    // Plain descriptions remain supported; no individual amounts are invented.
+    const rawLines=String(p.description||receiptDescription(p)).split(/\\r?\\n/).map(s=>s.trim()).filter(Boolean);
+    const items=rawLines.slice(0,6).map(line=>{
+      const parts=line.split("|").map(s=>s.trim());
+      if(parts.length>=3&&parts[0]&&Number.isFinite(Number(parts[1]))&&Number.isFinite(Number(parts[2]))){
+        return {description:parts.slice(0,-2).join(" | "),qty:Number(parts[parts.length-2]),amount:Number(parts[parts.length-1]),hasAmount:true};
+      }
+      return {description:line,qty:1,amount:null,hasAmount:false};
+    });
+    const explicitAmounts=items.length>0&&items.every(item=>item.hasAmount);
+    const subtotal=explicitAmounts?items.reduce((sum,item)=>sum+item.amount,0):amount;
+    const rowTop=68.2,rowStep=5.9;
+    doc.setFont("helvetica","normal");doc.setFontSize(items.length>3?5.8:6.3);
+    items.forEach((item,index)=>{
+      const y=rowTop+index*rowStep;
+      const descLines=doc.splitTextToSize(item.description,58).slice(0,2);
+      doc.text(String(item.qty),9.5,y);
+      doc.text(descLines,17.5,y,{lineHeightFactor:0.95});
+      if(item.hasAmount){
+        doc.setFont("helvetica","bold");doc.text(item.amount.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2}),96,y,{align:"right"});
+        doc.setFont("helvetica","normal");
+      }else if(items.length===1||index===items.length-1){
+        doc.setFont("helvetica","bold");doc.text(amount.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2}),96,y,{align:"right"});
+        doc.setFont("helvetica","normal");
+      }
+    });
+    doc.setFont("helvetica","bold");doc.setFontSize(7.5);
+    doc.text(subtotal.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2}),96,107.6,{align:"right"});
     doc.setFontSize(9);doc.setTextColor(215,78,26);
-    doc.text("KSh "+amount.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2}),96,112.2,{align:"right"});
-    // The lower amount field must contain words, never a numeric amount.
+    doc.text(amount.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2}),96,112.2,{align:"right"});
     doc.setTextColor(25,35,28);doc.setFont("helvetica","normal");
     let wordsSize=5.8,wordsLines=[];
     do{
@@ -320,7 +334,6 @@
       wordsSize-=0.2;
     }while(wordsSize>=4.8);
     doc.text(wordsLines.slice(0,3),29,120.2,{lineHeightFactor:1.0});
-    // Use the receipt's saved payment date and keep it centred within the stamp date box.
     const stampDate=fmtDate(p.receiptPaidAt||p.paidAt);
     doc.setFont("helvetica","bold");doc.setFontSize(5.2);
     doc.text(stampDate,81.2,127.1,{align:"center",maxWidth:21});
