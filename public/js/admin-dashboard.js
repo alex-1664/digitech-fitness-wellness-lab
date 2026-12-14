@@ -254,27 +254,33 @@
   }
   async function downloadReceipt(p){
     if(!window.jspdf||!window.jspdf.jsPDF){toast("Receipt PDF tool is still loading. Refresh and try again.");return;}
+    if(!window.DIGITECH_RECEIPT_ARTWORK){toast("Original DigiTech receipt artwork is loading. Refresh and try again.");return;}
     const {jsPDF}=window.jspdf,doc=new jsPDF({unit:"mm",format:"a6",orientation:"portrait"});
     const W=105,H=148,amount=Number(p.receiptAmount??p.amount??0),method=String(p.method||"Cash");
-    const fmtDate=v=>v?new Date(v).toLocaleDateString("en-KE",{timeZone:"Africa/Nairobi",day:"2-digit",month:"short",year:"numeric"}):"—";
-    doc.setFillColor(255,255,255);doc.rect(0,0,W,H,"F");
-    doc.setDrawColor(238,105,38);doc.setLineWidth(1.4);doc.roundedRect(5,5,95,138,3,3,"S");
-    doc.setFillColor(238,105,38);doc.roundedRect(5,5,95,25,3,3,"F");doc.rect(5,24,95,6,"F");
-    doc.setTextColor(255,255,255);doc.setFont("helvetica","bold");doc.setFontSize(15);doc.text("DIGITECH",52.5,16,{align:"center"});
-    doc.setFontSize(8);doc.text("FITNESS & WELLNESS LAB",52.5,23,{align:"center"});
-    doc.setTextColor(35,42,38);doc.setFontSize(12);doc.text("PAYMENT RECEIPT",52.5,39,{align:"center"});
-    doc.setFontSize(7);doc.setFont("helvetica","normal");doc.text("Receipt No: DG-"+String(p.id).padStart(6,"0"),11,48);doc.text("Date: "+fmtDate(p.paidAt),94,48,{align:"right"});
-    doc.setDrawColor(220,220,220);doc.line(10,53,95,53);
-    doc.setFont("helvetica","bold");doc.setFontSize(7);doc.text("RECEIVED FROM",11,61);
-    doc.setFont("helvetica","normal");doc.setFontSize(10);doc.text(String(p.receiptName||p.name||"—"),11,68,{maxWidth:82});
-    doc.setFont("helvetica","bold");doc.setFontSize(7);doc.text("PAYMENT METHOD",11,78);
-    doc.setFont("helvetica","normal");doc.setFontSize(9);doc.text(method,11,84);
-    doc.setFont("helvetica","bold");doc.setFontSize(7);doc.text("DESCRIPTION",11,94);
-    doc.setFont("helvetica","normal");doc.setFontSize(8);doc.text(doc.splitTextToSize(String(p.description||receiptDescription(p)),82).slice(0,3),11,100);
-    doc.setDrawColor(238,105,38);doc.setLineWidth(.5);doc.line(10,117,95,117);
-    doc.setFont("helvetica","bold");doc.setFontSize(8);doc.text("TOTAL PAID",11,126);doc.setFontSize(13);doc.setTextColor(210,79,24);doc.text("KSh "+amount.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2}),94,126,{align:"right"});
-    doc.setTextColor(60,60,60);doc.setFontSize(7);doc.setFont("helvetica","italic");doc.text("Where Sweat Writes Success — Grind. Grow. Glow.",52.5,136,{align:"center"});
-    doc.save("DigiTech-A6-Receipt-DG-"+String(p.id).padStart(6,"0")+".pdf");
+    const fmtDate=v=>v?new Date(v+"T12:00:00").toLocaleDateString("en-KE",{timeZone:"Africa/Nairobi",day:"2-digit",month:"short",year:"numeric"}):"—";
+    doc.addImage(window.DIGITECH_RECEIPT_ARTWORK,"JPEG",0,0,W,H,undefined,"FAST");
+    const ink=[25,35,28];doc.setTextColor(...ink);doc.setFont("helvetica","bold");
+    const receiptNo="DG-"+String(p.id).padStart(6,"0");
+    doc.setFontSize(7.2);doc.text(receiptNo,23,50.1);
+    doc.text(fmtDate(p.paidAt),74,50.1);
+    doc.setFontSize(8);doc.text(String(p.receiptName||p.name||"—").slice(0,42),24,55.5,{maxWidth:77});
+    doc.setFontSize(7.2);
+    const mark=method.toLowerCase().includes("paybill")?53.2:method.toLowerCase().includes("mpesa")||method.toLowerCase().includes("m-pesa")?39.1:27.1;
+    doc.text("✓",mark,60.3);
+    const description=String(p.description||receiptDescription(p));
+    doc.setFont("helvetica","normal");doc.setFontSize(6.5);
+    doc.text(description.slice(0,72),17.5,68.2,{maxWidth:59});
+    doc.setFont("helvetica","bold");doc.setFontSize(7.2);
+    doc.text("1",9.5,68.2);
+    const money=" "+amount.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2});
+    doc.text(money,96,68.2,{align:"right"});
+    doc.setFontSize(7.5);doc.text(amount.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2}),96,107.6,{align:"right"});
+    doc.setFontSize(9);doc.setTextColor(215,78,26);
+    doc.text("KSh "+amount.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2}),96,112.2,{align:"right"});
+    doc.setTextColor(25,35,28);doc.setFontSize(6.5);doc.setFont("helvetica","normal");
+    doc.text("KSh "+amount.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2}),29,122.1,{maxWidth:46});
+    doc.setFontSize(6.2);doc.text(fmtDate(new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"})),81.2,127.1,{align:"center"});
+    doc.save("DigiTech-Official-Receipt-"+receiptNo+".pdf");
   }
   async function loadReceiptBranding(){try{const r=await fetch("/api/site-settings");if(r.ok){const s=await r.json();brandLogo=s.logo||"";}}catch(e){}}
   async function refresh(){
