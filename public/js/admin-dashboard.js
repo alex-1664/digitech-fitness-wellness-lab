@@ -149,7 +149,7 @@
     const receiptMethod=p.receiptMethod||p.method;
     $("rMethod").value=/m-?pesa/i.test(receiptMethod)?"M-Pesa":/paybill/i.test(receiptMethod)?"Paybill":"Cash";
     $("rAmount").value=Number(p.receiptAmount??p.amount??0).toFixed(2);$("rDescription").value=p.description||receiptDescription(p);
-    $("receiptEditStatus").textContent="The paid-stamp date is automatic and uses the current Kenya date.";
+    $("receiptEditStatus").textContent="The paid-stamp date uses the saved receipt payment date.";
     $("receiptModal").classList.remove("hidden");
     if(downloadAfter)$("downloadEditedReceipt").focus();
   }
@@ -248,6 +248,9 @@
   function receiptDescription(p){
     if(p.description)return String(p.description);
     if(p.paymentType==="registration")return "Gym registration fee";
+    if(p.paymentType==="membership"&&String(p.planAtPayment||"").toLowerCase()==="weekly")return "Weekly subscription";
+    if(p.paymentType==="membership"&&String(p.planAtPayment||"").toLowerCase()==="daily")return "Daily subscription";
+    if(p.paymentType==="membership"&&String(p.planAtPayment||"").toLowerCase()==="monthly"&& !p.subscriptionMonth)return "Monthly subscription";
     if(p.paymentType==="membership"&&p.subscriptionMonth){const d=new Date(p.subscriptionMonth+"-01T00:00:00");return "Gym subscription for the month of "+d.toLocaleDateString("en-KE",{month:"long",year:"numeric"});}
     if(p.paymentType==="membership"&&p.periodStartDate&&p.periodEndDate)return "Gym subscription from "+dateOnly(p.periodStartDate)+" to "+dateOnly(p.periodEndDate);
     return p.paymentType==="membership"?"Gym subscription":"Other gym payment";
