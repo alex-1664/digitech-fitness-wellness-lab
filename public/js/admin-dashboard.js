@@ -169,6 +169,23 @@
     const p=payments.find(x=>String(x.id)===activeReceiptId);if(p)await downloadReceipt(p);
   });
   ["receiptSearch","receiptTypeFilter","receiptModeFilter"].forEach(id=>$(id).addEventListener(id==="receiptSearch"?"input":"change",renderReceipts));
+  let weeklyAttendanceReport = null;
+  function renderWeeklyAttendance(){
+    if(!weeklyAttendanceReport)return;
+    const rows=weeklyAttendanceReport.members||[];
+    $("weeklyMemberCount").textContent=rows.length;
+    $("weeklyVisitTotal").textContent=rows.reduce((sum,row)=>sum+Number(row.visits||0),0);
+    $("weeklyAttendanceRange").textContent=weeklyAttendanceReport.weekStart?"Week: "+dateOnly(weeklyAttendanceReport.weekStart)+" to "+dateOnly(weeklyAttendanceReport.weekEnd):"No weekly attendance data available.";
+    $("weeklyAttendanceBody").innerHTML=rows.map(row=>{
+      const count=Number(row.visits||0),cls=count>=5?"good":count>=3?"":"warn";
+      return '<tr><td>'+safe(row.name)+'</td><td>'+safe(row.memberId)+'</td><td>'+safe(row.plan)+'</td><td><strong>'+count+'</strong> / 7</td><td><span class="badge '+cls+'">'+safe(row.remark)+'</span></td></tr>';
+    }).join("")||'<tr><td colspan="5" class="empty">No registered members found.</td></tr>';
+  }
+  async function loadWeeklyAttendance(){
+    const selected=$("attendanceWeekStart").value;
+    weeklyAttendanceReport=await api("/api/attendance/weekly"+(selected?"?weekStart="+encodeURIComponent(selected):""));
+    renderWeeklyAttendance();
+  }
   function renderAttendance(){
     const todayKey=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});
     const todayRows=attendance.filter(a=>new Date(a.checkIn).toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"})===todayKey);
@@ -225,7 +242,7 @@
   async function refresh(){
     const results=await Promise.all([api("/api/members"),api("/api/payments"),api("/api/attendance")]);
     members=results[0];payments=results[1];attendance=results[2];
-    renderOverview();renderMembers();populateMemberSelects();renderWeightTracker();renderPayments();renderReceipts();renderAttendance();
+    renderOverview();renderMembers();populateMemberSelects();renderWeightTracker();renderPayments();renderReceipts();renderAttendance();await loadWeeklyAttendance();
   }
   document.querySelectorAll('input[name="paymentMode"]').forEach(r=>r.addEventListener("change",()=>{if(r.checked) $("pMethod").value=r.value;}));
   $("memberSearch").addEventListener("input",renderMembers);
@@ -340,6 +357,13 @@
     $("qrScanStatus").textContent="Scanner stopped.";
   });
   $("attendanceSearch").addEventListener("input",renderAttendance);
+  $("attendanceWeekStart").addEventListener("change",()=>loadWeeklyAttendance().catch(err=>toast(err.message)));
+  $("currentAttendanceWeek").addEventListener("click",()=>{$("attendanceWeekStart").value="";loadWeeklyAttendance().catch(err=>toast(err.message));});
+  $("exportWeeklyAttendance").addEventListener("click",()=>{
+    const rows=weeklyAttendanceReport?.members||[];
+    downloadCSV("digitech-weekly-attendance.csv",[["Week starting","Week ending","Member","Member ID","Plan","Days attended","Remarks"],...rows.map(r=>[weeklyAttendanceReport.weekStart,weeklyAttendanceReport.weekEnd,r.name,r.memberId,r.plan,r.visits,r.remark])]);
+  });
+
   $("markSelectedPresent").addEventListener("click",async()=>{
     const ids=[...document.querySelectorAll(".attendance-pick:checked")].map(el=>el.value);
     if(!ids.length){toast("Tick at least one member first.");return;}
