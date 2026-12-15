@@ -280,7 +280,7 @@
     const latestQr=qrRows[0];
     if(latestQr&&$("qrLastCheckin")) $("qrLastCheckin").textContent="Latest QR check-in: "+latestQr.name+" ("+latestQr.memberId+") · "+timeLabel(latestQr.checkIn)+".";
     else if($("qrLastCheckin")) $("qrLastCheckin").textContent="No QR check-in recorded today yet.";
-    if($("attendanceLastUpdated")) $("attendanceLastUpdated").textContent="Last updated: "+new Date().toLocaleTimeString("en-KE",{timeZone:"Africa/Nairobi",hour:"2-digit",minute:"2-digit",second:"2-digit"})+" · refreshes automatically every 10 seconds.";
+    if($("attendanceLastUpdated")) $("attendanceLastUpdated").textContent="Last updated: "+new Date().toLocaleTimeString("en-KE",{timeZone:"Africa/Nairobi",hour:"2-digit",minute:"2-digit",second:"2-digit"})+" · refreshes automatically every 5 seconds.";
     const q=($("attendanceSearch")?.value||"").trim().toLowerCase();
     const visible=members.filter(m=>[m.name,m.id].some(v=>String(v||"").toLowerCase().includes(q)));
     $("attendanceChecklistBody").innerHTML=visible.map(m=>'<tr><td><input type="checkbox" class="attendance-pick" value="'+safe(m.id)+'" '+(present.has(m.id)?'disabled':'')+'></td><td>'+safe(m.name)+'</td><td>'+safe(m.id)+'</td><td>'+safe(m.plan)+'</td><td>'+(present.has(m.id)?'<span class="badge active">Present</span>':'<span class="badge warn">Not marked</span>')+'</td></tr>').join("")||'<tr><td colspan="5" class="empty">No matching members.</td></tr>';
@@ -530,6 +530,6 @@
   $("wDate").value=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});
   refresh().catch(err=>{toast(err.message);$("statusSummary").textContent="Dashboard data could not load. Check database connection and refresh.";});
   // Keep the Today's Check-ins list current when members check in from the QR poster.
-  setInterval(()=>{if($("page-attendance")?.classList.contains("active")) refreshAttendanceOnly().catch(()=>{});},10000);
+  setInterval(()=>{if($("page-attendance")?.classList.contains("active")) refreshAttendanceOnly().catch(()=>{});},5000);
   document.addEventListener("visibilitychange",()=>{if(!document.hidden&&$("page-attendance")?.classList.contains("active"))refreshAttendanceOnly().catch(()=>{});});
 })();
