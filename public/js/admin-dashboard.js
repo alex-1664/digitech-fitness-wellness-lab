@@ -143,8 +143,8 @@
   }
   function renderReceipts(){
     const q=($("receiptSearch")?.value||"").trim().toLowerCase(),type=$("receiptTypeFilter")?.value||"",mode=$("receiptModeFilter")?.value||"";
-    const rows=payments.filter(p=>(!type||p.paymentType===type)&&(!mode||p.method===mode)&&[p.name,p.receiptName,p.memberId,"DG-"+String(p.id).padStart(6,"0")].some(v=>String(v||"").toLowerCase().includes(q)));
-    $("receiptsBody").innerHTML=rows.map(p=>'<tr><td><b>DG-'+String(p.id).padStart(6,"0")+'</b></td><td>'+dateOnly(p.paidAt)+'</td><td>'+safe(p.receiptName||p.name)+'</td><td>'+safe(p.description||receiptDescription(p))+'</td><td>'+safe(p.method)+'</td><td>'+money(p.receiptAmount??p.amount)+'</td><td><div class="actions"><button class="primary open-receipt" data-id="'+safe(p.id)+'">Preview / Edit</button><button class="secondary quick-receipt" data-id="'+safe(p.id)+'">Download</button></div></td></tr>').join("")||'<tr><td colspan="7" class="empty">No matching receipts found.</td></tr>';
+    const rows=payments.filter(p=>(!type||p.paymentType===type)&&(!mode||p.method===mode)&&[p.name,p.receiptName,p.memberId,String(p.id).padStart(5,"0"),"DG-"+String(p.id).padStart(6,"0")].some(v=>String(v||"").toLowerCase().includes(q)));
+    $("receiptsBody").innerHTML=rows.map(p=>'<tr><td><b>'+String(p.id).padStart(5,"0")+'</b></td><td>'+dateOnly(p.paidAt)+'</td><td>'+safe(p.receiptName||p.name)+'</td><td>'+safe(p.description||receiptDescription(p))+'</td><td>'+safe(p.method)+'</td><td>'+money(p.receiptAmount??p.amount)+'</td><td><div class="actions"><button class="primary open-receipt" data-id="'+safe(p.id)+'">Preview / Edit</button><button class="secondary quick-receipt" data-id="'+safe(p.id)+'">Download</button></div></td></tr>').join("")||'<tr><td colspan="7" class="empty">No matching receipts found.</td></tr>';
     $("receiptsBody").querySelectorAll(".open-receipt").forEach(b=>b.addEventListener("click",()=>openReceiptEditor(b.dataset.id)));
     $("receiptsBody").querySelectorAll(".quick-receipt").forEach(b=>b.addEventListener("click",()=>openReceiptEditor(b.dataset.id,true)));
   }
