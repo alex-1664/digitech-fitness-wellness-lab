@@ -18,7 +18,16 @@ async function load(){
   const status=document.getElementById("membershipStatus");status.textContent=expired?"MEMBERSHIP EXPIRED":"MEMBERSHIP ACTIVE";status.className=expired?"status-expired":"status-active";
   document.getElementById("memberWeightDate").value=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});
   document.getElementById("plan").textContent=m.plan||"—";document.getElementById("expiry").textContent=date(m.expiresOn);
-  document.getElementById("visits").textContent=dash.attendance.total;document.getElementById("paid").textContent=money(dash.payments.total);
+  document.getElementById("visits").textContent=dash.attendance.total;
+  const expiryDate=m.expiresOn?new Date(m.expiresOn+"T23:59:59"):null;
+  const isPaid=!!expiryDate && expiryDate>=new Date();
+  const paymentCard=document.getElementById("paid").closest(".card");
+  document.getElementById("paid").textContent=isPaid?"PAID ✓":"ARREARS";
+  document.getElementById("paid").className="value "+(isPaid?"payment-ok":"payment-warning");
+  paymentCard.classList.toggle("payment-due",!isPaid);
+  const advice=document.getElementById("paymentAdvice");
+  advice.className="payment-advice "+(isPaid?"payment-ok":"payment-warning");
+  advice.textContent=isPaid?"Your membership is up to date. Thank you!":"Your membership expired "+(m.expiresOn?"on "+date(m.expiresOn):"and renewal is due")+". Please contact DigiTech to confirm any outstanding balance and renew before your next workout.";
   document.getElementById("membershipInfo").innerHTML="<p><b>Member ID:</b> "+esc(m.memberId)+"</p><p><b>Phone:</b> "+esc(m.phone)+"</p><p><b>Start date:</b> "+date(m.membershipStartDate)+"</p><p><b>Current weight:</b> "+Number(m.weight||0).toFixed(2)+" kg</p><span class='pill'>Personal account</span>";
   const weekVisits=attendance.filter(a=>{const d=new Date(a.checkIn);const now=new Date();const day=(now.getDay()+6)%7;const monday=new Date(now);monday.setDate(now.getDate()-day);monday.setHours(0,0,0,0);return d>=monday;}).length;
   document.getElementById("activity").innerHTML="<p><b>Last payment:</b> "+date(dash.payments.lastPaid)+"</p><p><b>Last gym visit:</b> "+date(dash.attendance.lastVisit)+"</p><p><b>Total visits:</b> "+dash.attendance.total+"</p><p><b>Visits this week:</b> "+weekVisits+"</p>";
