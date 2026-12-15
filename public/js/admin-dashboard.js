@@ -158,14 +158,14 @@
   }
   function openReceiptEditor(id,downloadAfter=false){
     const p=payments.find(x=>String(x.id)===String(id));if(!p)return;
-    activeReceiptId=String(p.id);$("rNumber").value="DG-"+String(p.id).padStart(6,"0");
+    if(downloadAfter){downloadReceipt(p);return;}
+    activeReceiptId=String(p.id);$("rNumber").value=String(p.id).padStart(5,"0");
     $("rDate").value=String(p.receiptPaidAt||p.paidAt||"").slice(0,10);$("rName").value=p.receiptName||p.name||"";
     const receiptMethod=p.receiptMethod||p.method;
     $("rMethod").value=/m-?pesa/i.test(receiptMethod)?"M-Pesa":/paybill/i.test(receiptMethod)?"Paybill":"Cash";
     $("rAmount").value=Number(p.receiptAmount??p.amount??0).toFixed(2);$("rDescription").value=p.description||receiptDescription(p);
     $("receiptEditStatus").textContent="The paid-stamp date uses the saved receipt payment date.";
     $("receiptModal").classList.remove("hidden");
-    if(downloadAfter)$("downloadEditedReceipt").focus();
   }
   async function saveReceiptDetails(){
     const p=payments.find(x=>String(x.id)===activeReceiptId);if(!p)return false;
@@ -257,7 +257,7 @@
     const ones=["Zero","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"], tens=["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];
     function part(v){let a=[];if(v>=100){a.push(ones[Math.floor(v/100)]+" Hundred");v%=100;}if(v>=20){a.push(tens[Math.floor(v/10)]+(v%10?" "+ones[v%10]:""));}else if(v>0)a.push(ones[v]);return a.join(" ");}
     function words(v){if(!v)return "Zero";let a=[];for(const [size,label] of [[1000000000,"Billion"],[1000000,"Million"],[1000,"Thousand"],[1,""]])if(v>=size){const q=Math.floor(v/size);a.push(part(q)+(label?" "+label:""));v%=size;}return a.join(" ");}
-    return "Kenya Shillings "+words(whole)+(cents?" and "+words(cents)+" Cents":"")+" Only";
+    return words(whole)+" Kenya Shillings"+(cents?" and "+words(cents)+" Cents":"")+" Only";
   }
   function receiptDescription(p){
     if(p.description)return String(p.description);
