@@ -45,7 +45,6 @@ button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange)
 <button data-page="weights">📈 &nbsp; Weight progress</button>
 <button data-page="register">＋ &nbsp; New registration</button>
 <button data-page="payments">KSh &nbsp; Payments</button>
-<button data-page="receipts">🧾 &nbsp; Receipts centre</button>
 <button data-page="attendance">◷ &nbsp; Attendance</button>
 <button data-page="reports">▤ &nbsp; Reports</button>
 <a href="/finance.html" style="display:block;color:#dbe0e8;text-decoration:none;padding:12px;border-radius:9px;font-size:14px">💰 &nbsp; Finance & Expenses</a>
@@ -159,15 +158,9 @@ button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange)
 <div class="field full"><button class="primary" type="submit">Save payment</button></div></form><p class="sub">Payment confirmation SMS is sent only when MacraSMS credentials and sender ID are configured.</p></div>
 <div class="panel"><h2>Payment totals</h2><div class="metric" id="paymentTotal">KSh 0</div><div class="metric-note">Payments recorded in the new payment ledger</div><div class="sub" id="paymentCount">0 transactions</div></div>
 </div>
-<div class="panel"><h2>Recent payments</h2><div class="table-wrap"><table><thead><tr><th>Date</th><th>Member</th><th>Type</th><th>Period covered</th><th>Method</th><th>Amount</th><th>Reference</th><th>Receipt</th><th>Action</th></tr></thead><tbody id="paymentsBody"></tbody></table></div></div>
+<div class="panel"><h2>Recent payments</h2><div class="table-wrap"><table><thead><tr><th>Date</th><th>Member</th><th>Type</th><th>Period covered</th><th>Method</th><th>Amount</th><th>Reference</th><th>Action</th></tr></thead><tbody id="paymentsBody"></tbody></table></div></div>
 </section>
-<section class="section" id="page-receipts">
-<div class="panel"><h2>Receipts management centre</h2>
-<p class="sub">Find any recorded payment, edit the printed customer name or description, preview the A6 layout, then download the PDF.</p>
-<div class="toolbar"><input id="receiptSearch" placeholder="Search customer, member ID or receipt number">
-<select id="receiptTypeFilter"><option value="">All receipt types</option><option value="registration">Registration</option><option value="membership">Gym subscription</option><option value="other">Other</option></select>
-<select id="receiptModeFilter"><option value="">All payment modes</option><option>Cash</option><option>M-Pesa</option><option>Paybill</option></select></div>
-<div class="table-wrap"><table><thead><tr><th>Receipt No.</th><th>Payment date</th><th>Customer</th><th>Description</th><th>Mode</th><th>Amount</th><th>Actions</th></tr></thead><tbody id="receiptsBody"></tbody></table></div></div></section>
+
 <section class="section" id="page-attendance">
 <div class="panel"><h2>Attendance reports &amp; SMS follow-up</h2><p class="sub">Weekly member attendance totals and follow-up for inactive members.</p></div>
 <div class="panel"><h2>Weekly attendance &amp; member remarks</h2><p class="sub">Attendance is totalled Monday to Sunday. Each member is counted once per day.</p><div class="toolbar"><label for="attendanceWeekStart">Week starting (Monday)</label><input type="date" id="attendanceWeekStart"><button class="secondary" id="currentAttendanceWeek" type="button">This week</button><button class="secondary" id="exportWeeklyAttendance" type="button">Export weekly report</button></div><div class="grid2"><div class="panel"><div class="metric" id="weeklyMemberCount">0</div><div class="metric-note">Members in report</div></div><div class="panel"><div class="metric" id="weeklyVisitTotal">0</div><div class="metric-note">Total visits this week</div></div></div><p class="sub" id="weeklyAttendanceRange"></p><div class="table-wrap"><table><thead><tr><th>Member</th><th>Member ID</th><th>Plan</th><th>Days attended</th><th>Remarks</th></tr></thead><tbody id="weeklyAttendanceBody"></tbody></table></div></div>
@@ -237,22 +230,9 @@ button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange)
 <label class="choice"><input type="checkbox" name="eFitnessGoals" value="Glutes strength/Toning"> Glutes strength/Toning</label>
 </div></fieldset>
 <div class="field full"><button class="primary" type="submit">Update member</button></div></form></div></div>
-<div class="modal hidden" id="receiptModal"><div class="modal-box">
-<div class="modal-head"><h2>Preview & edit receipt</h2><button class="secondary" id="closeReceipt">Close</button></div>
-<div class="notice">Edit the details printed on the customer's A6 receipt. Saving updates the receipt only, not the member's profile.</div>
-<div class="form-grid"><div class="field"><label>Receipt number (automatic)</label><input id="rNumber" readonly></div>
-<div class="field"><label>Payment date</label><input id="rDate" type="date" required></div>
-<div class="field full"><label>Customer name on receipt</label><input id="rName" maxlength="120" required></div>
-<div class="field"><label>Payment mode</label><select id="rMethod"><option>Cash</option><option>M-Pesa</option><option>Paybill</option></select></div>
-<div class="field"><label>Amount (KSh)</label><input id="rAmount" type="number" min="0.01" step="0.01" inputmode="decimal" required><small class="sub">Receipt-only adjustment. This does not change recorded revenue or the original payment.</small></div>
-<div class="field full"><label>Receipt item(s) / subscription period</label><textarea id="rDescription" maxlength="180" required></textarea><small class="sub">For multiple items, enter one per line as: Description | Qty | Amount. Example: Monthly membership | 1 | 3000.00. For a single payment, enter a normal description.</small></div></div>
-<div class="actions" style="margin-top:16px"><button class="primary" id="saveReceipt">Save receipt details</button><button class="secondary" id="downloadEditedReceipt">Save & download A6 PDF</button></div>
-<p class="sub" id="receiptEditStatus">The paid-stamp date updates automatically to the current Kenya date.</p>
-</div></div>
-<div id="toast"></div>
+
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
-<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>\n<script src="js/receipt-artwork.js?v=1"></script>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>\n
 <script src="js/admin-dashboard.js?v=14"></script>
 <script>(async()=>{try{const r=await fetch('/api/site-settings');const s=await r.json();if(s.logo){document.querySelectorAll('.brand-logo').forEach(img=>img.src=s.logo);}}catch(e){}})();</script>
 <script>
