@@ -113,7 +113,7 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
     if (!session) return res.status(401).json({ error: "Please sign in to your member account." });
     try {
       const result = await pool.query(
-        "SELECT a.member_id,a.active,a.must_change_password,m.name,m.phone,m.plan,m.membership_start_date,m.expires_on,m.weight,m.weights FROM member_accounts a JOIN members m ON m.member_id=a.member_id WHERE a.member_id=$1",
+        "SELECT a.member_id,a.active,a.must_change_password,m.name,m.phone,m.plan,m.membership_start_date,m.expires_on,m.weight,m.weights,m.qr_token FROM member_accounts a JOIN members m ON m.member_id=a.member_id WHERE a.member_id=$1",
         [session.memberId]
       );
       if (!result.rowCount || !result.rows[0].active) return res.status(401).json({ error: "Your member account is inactive. Please contact DigiTech administration." });
@@ -285,7 +285,7 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
 
   app.get("/api/member-auth/me", requireDatabase, requireMember, (req, res) => {
     const m = req.memberAccount;
-    res.json({ authenticated: true, member: { memberId: m.member_id, name: m.name, phone: m.phone, plan: m.plan, membershipStartDate: m.membership_start_date, expiresOn: m.expires_on, weight: Number(m.weight), mustChangePassword: m.must_change_password } });
+    res.json({ authenticated: true, member: { memberId: m.member_id, name: m.name, phone: m.phone, plan: m.plan, membershipStartDate: m.membership_start_date, expiresOn: m.expires_on, weight: Number(m.weight), qrToken: m.qr_token, mustChangePassword: m.must_change_password } });
   });
 
   app.post("/api/member-auth/change-password", requireDatabase, requireMember, async (req, res) => {
@@ -313,7 +313,7 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
       ]);
       const m = req.memberAccount;
       res.json({
-        member: { memberId: m.member_id, name: m.name, phone: m.phone, plan: m.plan, membershipStartDate: m.membership_start_date, expiresOn: m.expires_on, weight: Number(m.weight) },
+        member: { memberId: m.member_id, name: m.name, phone: m.phone, plan: m.plan, membershipStartDate: m.membership_start_date, expiresOn: m.expires_on, weight: Number(m.weight), qrToken: m.qr_token },
         payments: { total: Number(payments.rows[0].total), count: Number(payments.rows[0].count), lastPaid: payments.rows[0].last_paid },
         attendance: { total: Number(attendance.rows[0].total), lastVisit: attendance.rows[0].last_visit },
         weights: Array.isArray(weights.rows[0].weights) ? weights.rows[0].weights : []
@@ -322,6 +322,17 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
       console.error("Member dashboard failed:", error.message);
       res.status(500).json({ error: "Could not load your dashboard." });
     }
+  });
+
+  app.post("/api/member/weight", requireDatabase, requireMember, async (req, res) => {
+    const weight=Number(req.body.weight), date=String(req.body.date||new Date().toISOString().slice(0,10));
+    if(!Number.isFinite(weight)||weight<20||weight>350)return res.status(400).json({error:"Enter a valid weight between 20 and 350 kg."});
+    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date))return res.status(400).json({error:"Choose a valid date."});
+    try{
+      const id=req.memberAccount.member_id;
+      const saved=await pool.query("UPDATE members SET weight=$2,weights=COALESCE(weights,'[]'::jsonb)||jsonb_build_array(jsonb_build_object('date',$3::text,'weight',$2::numeric)),updated_at=NOW() WHERE member_id=$1 RETURNING weight,weights",[id,weight,date]);
+      res.json({ok:true,weight:Number(saved.rows[0].weight),weights:saved.rows[0].weights,message:"Your weight entry has been saved."});
+    }catch(error){console.error("Member self weight update failed:",error.message);res.status(500).json({error:"Could not save your weight entry."});}
   });
 
   app.get("/api/member/payments", requireDatabase, requireMember, async (req, res) => {
