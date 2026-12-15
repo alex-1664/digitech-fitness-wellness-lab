@@ -788,7 +788,7 @@ app.post("/api/attendance/self-check-in", selfCheckinRateLimit, requireDatabase,
     const member=found.rows[0];
     const duplicate=await client.query("SELECT id FROM attendance WHERE member_id=$1 AND (check_in AT TIME ZONE 'Africa/Nairobi')::date=(NOW() AT TIME ZONE 'Africa/Nairobi')::date LIMIT 1",[memberId]);
     if(duplicate.rowCount) { await client.query("ROLLBACK"); const hour=Number(new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Nairobi",hour:"2-digit",hourCycle:"h23"}).format(new Date())); const closing=hour>=21?"Have a good night.":hour>=17?"Have a good evening.":"Have a good day."; return res.status(409).json({duplicate:true,message:"You have already checked in today. "+closing,name:member.name}); }
-    const saved=await client.query('INSERT INTO attendance(member_id,check_in_method) VALUES($1,'member_qr') RETURNING id,check_in AS "checkIn"',[memberId]); await client.query("COMMIT");
+    const saved=await client.query("INSERT INTO attendance(member_id,check_in_method) VALUES($1,'member_qr') RETURNING id,check_in AS \"checkIn\"",[memberId]); await client.query("COMMIT");
     res.status(201).json({message:"Attendance recorded successfully. Welcome to DigiTech!",name:member.name,checkIn:saved.rows[0].checkIn});
   } catch(error) { await client.query("ROLLBACK").catch(()=>{}); console.error("Member self check-in failed:",error.message); res.status(500).json({error:"Could not record attendance. Please ask the gym admin for help."}); } finally { client.release(); }
 });
