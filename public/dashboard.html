@@ -54,6 +54,22 @@ button.attendance-tab-btn.active{background:#f47721!important;color:#fff!importa
 @media(max-width:760px){.attendance-metrics{grid-template-columns:1fr 1fr}.attendance-intro{align-items:flex-start;flex-direction:column}.attendance-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}button.attendance-tab-btn{width:100%;padding:10px 8px;font-size:12px}.attendance-list-head{align-items:flex-start;flex-direction:column}}
 @media(max-width:440px){.attendance-metrics{grid-template-columns:1fr 1fr;gap:9px}.attendance-metrics .card{padding:12px}.attendance-metrics .metric{font-size:22px}}
 </style>
+<style>
+/* Dashboard overview: colourful KPI tiles inspired by the supplied POS reference. */
+#page-overview>.cards .card{border:0;box-shadow:0 8px 22px #20273512;min-height:128px;position:relative;overflow:hidden}
+#page-overview>.cards .card:nth-child(1){background:linear-gradient(135deg,#F47721,#F99A50)!important;color:#fff}
+#page-overview>.cards .card:nth-child(2){background:linear-gradient(135deg,#159653,#39B978)!important;color:#fff}
+#page-overview>.cards .card:nth-child(3){background:linear-gradient(135deg,#D95791,#EF8DB8)!important;color:#fff}
+#page-overview>.cards .card:nth-child(4){background:linear-gradient(135deg,#7650B8,#9A75D6)!important;color:#fff}
+#page-overview>.cards .card .metric-label,#page-overview>.cards .card .metric-note{color:#fff!important;opacity:.92}
+#page-overview>.cards .card .metric{color:#fff!important;font-size:27px}
+#page-overview>.grid2 .panel{border-top:3px solid #F47721}
+#page-overview>.grid2 .panel:nth-child(2){border-top-color:#159653}
+#page-overview>.grid2 .panel:nth-child(3){border-top-color:#D95791}
+#page-overview>.grid2 .panel:nth-child(4){border-top-color:#7650B8}
+#page-overview .actions button{box-shadow:0 3px 10px #20273512}
+@media(max-width:560px){#page-overview>.cards .card{min-height:112px}#page-overview>.cards .card .metric{font-size:22px}}
+</style>
 </head>
 <body>
 <div class="app">
@@ -308,7 +324,7 @@ button.attendance-tab-btn.active{background:#f47721!important;color:#fff!importa
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>\n<script src="js/receipt-artwork.js?v=1"></script>
-<script src="js/admin-dashboard.js?v=18"></script>
+<script src="js/admin-dashboard.js?v=19"></script>
 <script>(async()=>{try{const r=await fetch('/api/site-settings');const s=await r.json();if(s.logo){document.querySelectorAll('.brand-logo').forEach(img=>img.src=s.logo);}}catch(e){}})();</script>
 <script>
 (async()=>{try{const r=await fetch('/api/site-settings');const s=await r.json();if(s.logo){document.querySelectorAll('.brand-logo').forEach(img=>{img.src=s.logo;img.alt='Official DigiTech Fitness Lab logo';});}}catch(e){console.warn('Could not load DigiTech logo',e);}})();
