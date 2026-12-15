@@ -2,10 +2,43 @@
 const $=id=>document.getElementById(id),money=n=>"KSh "+Number(n||0).toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2});
 const api=async(url,opt={})=>{const r=await fetch(url,{credentials:"same-origin",...opt,headers:{"Content-Type":"application/json",...(opt.headers||{})}});const d=await r.json().catch(()=>({}));if(r.status===401){location.href="/login.html";throw Error("Please log in again.");}if(!r.ok)throw Error(d.error||"Request failed.");return d;};
 const safe=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let products=[],uploadedImage="";
+let products=[],uploadedImage="",posCart={};
 function toast(s){$("toast").textContent=s;$("toast").style.display="block";setTimeout(()=>$("toast").style.display="none",4000);}
 function fillSelect(id){$(id).innerHTML=products.filter(p=>p.active!==false).map(p=>'<option value="'+p.id+'">'+safe(p.name)+' · '+money(p.price)+' · stock '+p.stockQty+'</option>').join("")||'<option value="">Add a product first</option>';}
-function render(){$("productsBody").innerHTML=products.map(p=>'<tr><td>'+safe(p.name)+'</td><td>'+money(p.price)+'</td><td>'+money(p.costPrice)+'</td><td><b>'+p.stockQty+'</b></td><td>'+safe((p.sizes||[]).join(", "))+'</td><td>'+(p.active?'Available':'Hidden')+'</td><td><button class="secondary small" data-edit="'+p.id+'">Edit</button></td></tr>').join("")||'<tr><td colspan="7">No products added yet.</td></tr>';fillSelect("stockProduct");fillSelect("saleProduct");}
+function render(){renderPos();$("productsBody").innerHTML=products.map(p=>'<tr><td>'+safe(p.name)+'</td><td>'+money(p.price)+'</td><td>'+money(p.costPrice)+'</td><td><b>'+p.stockQty+'</b></td><td>'+safe((p.sizes||[]).join(", "))+'</td><td>'+(p.active?'Available':'Hidden')+'</td><td><button class="secondary small" data-edit="'+p.id+'">Edit</button></td></tr>').join("")||'<tr><td colspan="7">No products added yet.</td></tr>';fillSelect("stockProduct");fillSelect("saleProduct");}
+
+function renderPos(){
+ const q=($("posSearch")?.value||"").trim().toLowerCase(),all=$("posStockFilter")?.value==="all";
+ const rows=products.filter(p=>(all||Number(p.stockQty)>0)&&(!q||(p.name+" "+(p.description||"")).toLowerCase().includes(q)));
+ $("posProducts").innerHTML=rows.length?rows.map(p=>'<button type="button" class="pos-product" data-pos-add="'+p.id+'" '+(Number(p.stockQty)<=0?'disabled':'')+'>'+(p.imageUrl?'<img src="'+safe(p.imageUrl)+'" alt="'+safe(p.name)+'">':'<div class="pos-product-icon">🏋️</div>')+'<span class="pos-product-info"><span class="pos-product-name">'+safe(p.name)+'</span><span class="pos-product-price">'+money(p.price)+'</span><span class="pos-product-stock">'+(Number(p.stockQty)>0?'In stock: '+Number(p.stockQty):'Out of stock')+'</span><span class="pos-product-add">'+(Number(p.stockQty)>0?'+ Add item':'Unavailable')+'</span></span></button>').join(""):'<div class="pos-empty">No products match this search.</div>';
+ const entries=Object.entries(posCart).map(([id,qty])=>({p:products.find(p=>p.id===Number(id)),qty})).filter(x=>x.p);
+ const count=entries.reduce((n,x)=>n+x.qty,0),total=entries.reduce((n,x)=>n+Number(x.p.price)*x.qty,0);
+ $("posCartCount").textContent=count+" item"+(count===1?"":"s");$("posTotal").textContent=money(total);
+ $("posCartItems").innerHTML=entries.length?entries.map(({p,qty})=>'<div class="pos-cart-row"><div><div class="pos-cart-name">'+safe(p.name)+'</div><div class="pos-cart-meta">'+money(p.price)+' each · '+money(Number(p.price)*qty)+'</div></div><div><div class="pos-qty"><button type="button" data-pos-minus="'+p.id+'">−</button><b>'+qty+'</b><button type="button" data-pos-plus="'+p.id+'">+</button></div><div class="pos-line-total">'+money(Number(p.price)*qty)+'</div></div></div>').join(""):'<div class="pos-empty">Select products to start an order.</div>';
+}
+function posEntries(){return Object.entries(posCart).map(([id,quantity])=>({p:products.find(p=>p.id===Number(id)),quantity})).filter(x=>x.p);}
+$("posProducts").addEventListener("click",e=>{const b=e.target.closest("[data-pos-add]");if(!b)return;const p=products.find(x=>x.id===Number(b.dataset.posAdd));if(!p)return;const current=posCart[p.id]||0;if(current>=Number(p.stockQty)){toast("No more stock available for "+p.name+".");return;}posCart[p.id]=current+1;renderPos();});
+$("posCartItems").addEventListener("click",e=>{const plus=e.target.closest("[data-pos-plus]"),minus=e.target.closest("[data-pos-minus]");if(plus){const id=Number(plus.dataset.posPlus),p=products.find(x=>x.id===id);if(p&&(posCart[id]||0)<Number(p.stockQty))posCart[id]++;else toast("Available stock limit reached.");}if(minus){const id=Number(minus.dataset.posMinus);posCart[id]=(posCart[id]||0)-1;if(posCart[id]<=0)delete posCart[id];}renderPos();});
+$("posSearch").addEventListener("input",renderPos);$("posStockFilter").addEventListener("change",renderPos);
+$("posClearCart").addEventListener("click",()=>{posCart={};renderPos();});
+$("posPrintBill").addEventListener("click",()=>{
+ const entries=posEntries();if(!entries.length){toast("Add at least one product before printing.");return;}
+ const total=entries.reduce((n,x)=>n+Number(x.p.price)*x.quantity,0),name=$("posCustomerName").value.trim()||"Walk-in customer";
+ const rows=entries.map(x=>'<tr><td>'+safe(x.p.name)+'</td><td>'+x.quantity+'</td><td>'+money(x.p.price)+'</td><td>'+money(Number(x.p.price)*x.quantity)+'</td></tr>').join("");
+ const w=window.open("","_blank","width=700,height=800");if(!w){toast("Allow pop-ups to print the bill.");return;}
+ w.document.write('<!doctype html><html><head><title>DigiTech Shop Bill</title><style>body{font:14px Arial;padding:28px;color:#333}h1{color:#e66d1e;margin-bottom:4px}small{color:#666}table{width:100%;border-collapse:collapse;margin-top:24px}td,th{padding:11px;border-bottom:1px solid #ddd;text-align:left}.total{text-align:right;font-size:20px;font-weight:bold;margin-top:20px}.foot{text-align:center;margin-top:40px;color:#666}</style></head><body><h1>DIGITECH FITNESS & WELLNESS LAB</h1><small>ISHIARA BRANCH · 0701 055 560</small><h2>SHOP BILL</h2><p>Customer: '+safe(name)+'<br>Date: '+new Date().toLocaleString("en-KE")+'</p><table><thead><tr><th>Product</th><th>Qty</th><th>Unit price</th><th>Amount</th></tr></thead><tbody>'+rows+'</tbody></table><div class="total">Total: '+money(total)+'</div><p class="foot">Where Sweat Writes Success — Grind. Grow. Glow.</p><script>window.onload=()=>window.print()<\/script></body></html>');
+ w.document.close();
+});
+$("posCompleteSale").addEventListener("click",async()=>{
+ const entries=posEntries();if(!entries.length){toast("Add products to the order first.");return;}
+ const btn=$("posCompleteSale");btn.disabled=true;btn.textContent="Recording sale…";
+ try{
+  const result=await api("/api/shop/sales",{method:"POST",body:JSON.stringify({items:entries.map(x=>({productId:x.p.id,quantity:x.quantity})),customerName:$("posCustomerName").value.trim(),customerPhone:$("posCustomerPhone").value.trim(),paymentMethod:$("posPaymentMethod").value,source:"gym",reference:$("posPaymentReference").value.trim()})});
+  toast("Sale #"+result.saleId+" recorded · "+money(result.total)+". Stock updated.");
+  posCart={};$("posCustomerName").value="";$("posCustomerPhone").value="";$("posPaymentReference").value="";renderPos();await load();
+ }catch(err){toast(err.message);}finally{btn.disabled=false;btn.textContent="✓ Complete sale";}
+});
+
 async function load(){products=await api("/api/shop/admin/products");render();}
 function showPreview(src){const img=$("imagePreview");if(src){img.src=src;img.style.display="block";}else{img.removeAttribute("src");img.style.display="none";}}
 $("imageFile").addEventListener("change",()=>{const file=$("imageFile").files[0];if(!file){uploadedImage="";showPreview("");return;}if(!["image/jpeg","image/png","image/webp","image/gif"].includes(file.type)){toast("Choose a JPG, PNG, WEBP or GIF image.");$("imageFile").value="";return;}if(file.size>3*1024*1024){toast("Image is too large. Maximum size is 3 MB.");$("imageFile").value="";return;}const reader=new FileReader();reader.onload=()=>{uploadedImage=String(reader.result||"");showPreview(uploadedImage);};reader.onerror=()=>toast("Could not read the selected image.");reader.readAsDataURL(file);});
