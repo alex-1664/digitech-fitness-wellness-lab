@@ -8,6 +8,15 @@ async function load(){
   if(me.member.mustChangePassword){document.getElementById("welcome").textContent="Welcome, "+me.member.name;document.getElementById("passwordModal").classList.remove("hidden");return;}
   const [dash,payments,attendance,workouts,announcements]=await Promise.all([api("/api/member/dashboard"),api("/api/member/payments"),api("/api/member/attendance"),api("/api/member/workouts"),api("/api/member/announcements")]);
   const m=dash.member;document.getElementById("welcome").textContent="Hello, "+m.name;
+  document.getElementById("heroMemberId").textContent="MEMBER ID · "+m.memberId;
+  document.getElementById("qrMemberName").textContent=m.name;
+  document.getElementById("qrMemberNumber").textContent="Member ID: "+m.memberId;
+  document.getElementById("qrMemberPlan").textContent=(m.plan||"Member")+" · Expires "+date(m.expiresOn);
+  const qrPayload=JSON.stringify({memberId:m.memberId,token:m.qrToken});
+  document.getElementById("memberQrImage").src="https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=10&data="+encodeURIComponent(qrPayload);
+  const expired=m.expiresOn && new Date(m.expiresOn+"T23:59:59")<new Date();
+  const status=document.getElementById("membershipStatus");status.textContent=expired?"MEMBERSHIP EXPIRED":"MEMBERSHIP ACTIVE";status.className=expired?"status-expired":"status-active";
+  document.getElementById("memberWeightDate").value=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});
   document.getElementById("plan").textContent=m.plan||"—";document.getElementById("expiry").textContent=date(m.expiresOn);
   document.getElementById("visits").textContent=dash.attendance.total;document.getElementById("paid").textContent=money(dash.payments.total);
   document.getElementById("membershipInfo").innerHTML="<p><b>Member ID:</b> "+esc(m.memberId)+"</p><p><b>Phone:</b> "+esc(m.phone)+"</p><p><b>Start date:</b> "+date(m.membershipStartDate)+"</p><p><b>Current weight:</b> "+Number(m.weight||0).toFixed(2)+" kg</p><span class='pill'>Personal account</span>";
