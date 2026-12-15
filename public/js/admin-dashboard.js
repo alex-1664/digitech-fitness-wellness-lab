@@ -91,8 +91,8 @@
     if(!window.Chart) return;
     const planCounts = ["Daily","Weekly","Monthly"].map(plan=>members.filter(m=>m.plan===plan).length);
     const planCanvas=$("planChart"), revenueCanvas=$("revenueChart");
-    if(planCanvas){ if(planChart) planChart.destroy(); planChart=new Chart(planCanvas,{type:"doughnut",data:{labels:["Daily","Weekly","Monthly"],datasets:[{data:planCounts,backgroundColor:["#f47721","#263447","#f6bd60"],borderWidth:0}]},options:{responsive:true,plugins:{legend:{position:"bottom"}}}}); }
-    if(revenueCanvas){ const totals={}; payments.forEach(p=>{const d=new Date(p.paidAt);const key=d.toLocaleDateString("en-KE",{month:"short",day:"numeric"});totals[key]=(totals[key]||0)+Number(p.amount||0);}); const labels=Object.keys(totals).slice(-7); if(revenueChart) revenueChart.destroy(); revenueChart=new Chart(revenueCanvas,{type:"bar",data:{labels,datasets:[{label:"Payments (Ksh)",data:labels.map(k=>totals[k]),backgroundColor:"#f47721",borderRadius:6}]},options:{responsive:true,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}}}); }
+    if(planCanvas){ if(planChart) planChart.destroy(); planChart=new Chart(planCanvas,{type:"doughnut",data:{labels:["Daily","Weekly","Monthly"],datasets:[{data:planCounts,backgroundColor:["#F47721","#D95791","#159653"],borderWidth:0}]},options:{responsive:true,plugins:{legend:{position:"bottom"}}}}); }
+    if(revenueCanvas){ const totals={}; payments.forEach(p=>{const d=new Date(p.paidAt);const key=d.toLocaleDateString("en-KE",{month:"short",day:"numeric"});totals[key]=(totals[key]||0)+Number(p.amount||0);}); const labels=Object.keys(totals).slice(-7); if(revenueChart) revenueChart.destroy(); revenueChart=new Chart(revenueCanvas,{type:"bar",data:{labels,datasets:[{label:"Payments (Ksh)",data:labels.map(k=>totals[k]),backgroundColor:["#F47721","#159653","#D95791","#7650B8","#E5A52B","#20A6A1","#E87945"],borderRadius:6}]},options:{responsive:true,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}}}); }
   }
   function renderOverview(){
     $("totalMembers").textContent=members.length;
