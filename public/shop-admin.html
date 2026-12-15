@@ -43,6 +43,14 @@ button{border:0;border-radius:8px;padding:10px 14px;font-weight:bold;cursor:poin
 @media(max-width:900px){.pos-layout{grid-template-columns:1fr}.pos-products{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:560px){.pos-products{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pos-product img,.pos-product-icon{height:90px}.pos-product-info{padding:8px}.pos-search{grid-template-columns:1fr}.pos-heading{flex-direction:column}}
 </style>
+<style>
+.pos-products button.pos-product{background:#fff!important;color:#39434d!important;border:1px solid #f0ded1!important}
+.pos-products button.pos-product:disabled{background:#f5f6f8!important;color:#687386!important}
+.pos-actions button.pos-pay{background:#159653!important;color:#fff!important;border-color:#159653!important}
+.pos-actions button.pos-print{background:#7650B8!important;color:#fff!important;border-color:#7650B8!important}
+.pos-actions button.pos-clear{background:#fff!important;color:#a33b3b!important;border:1px solid #efcaca!important}
+.pos-qty button{background:#fff!important;color:#39434d!important;border:1px solid #ead5c8!important}
+</style>
 </head><body>
 <header><strong>DigiTech Fitness & Wellness Gym · Shop Management</strong><nav><a href="/dashboard.html">Dashboard</a> &nbsp;|&nbsp; <a href="/finance.html">Finance</a> &nbsp;|&nbsp; <a href="/shop.html" target="_blank">Public Shop</a></nav></header>
 <main><div class="top"><div><h1>Gym shop & inventory</h1><p>Add products, buy stock, record counter / website sales and monitor stock.</p></div><a href="/shop.html" target="_blank">View public shop ↗</a></div><div id="toast"></div>
