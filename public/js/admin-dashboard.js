@@ -1,6 +1,6 @@
 (() => {
   const $ = id => document.getElementById(id);
-  let members = [], payments = [], attendance = [], brandLogo = "", activeReceiptId = null;
+  let members = [], payments = [], attendance = [], brandLogo = "";
   const money = n => "KSh " + Number(n || 0).toLocaleString("en-KE");
   const dateOnly = value => value ? new Date(value).toLocaleDateString("en-KE") : "—";
   const safe = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -38,7 +38,7 @@
   function showPage(page){
     document.querySelectorAll(".section").forEach(el=>el.classList.toggle("active",el.id==="page-"+page));
     document.querySelectorAll("nav button").forEach(el=>el.classList.toggle("active",el.dataset.page===page));
-    const titles={overview:"Dashboard overview",website:"Website visitors",members:"Member directory",weights:"Weight progress",register:"Register a member",payments:"Payments",receipts:"Receipts management centre",attendance:"Attendance register",reports:"Reports"};
+    const titles={overview:"Dashboard overview",website:"Website visitors",members:"Member directory",weights:"Weight progress",register:"Register a member",payments:"Payments",attendance:"Attendance register",reports:"Reports"};
     $("pageTitle").textContent=titles[page]||"Dashboard";
     if(page==="register") $("mName").focus();
     if(page==="website") loadWebsiteAnalytics().catch(err=>toast(err.message));
@@ -141,50 +141,16 @@
     const opts='<option value="">Select member</option>'+members.map(m=>'<option value="'+safe(m.id)+'">'+safe(m.name)+' — '+safe(m.id)+'</option>').join("");
     $("pMember").innerHTML=opts;$("aMember").innerHTML=opts;
   }
-  function renderReceipts(){
-    const q=($("receiptSearch")?.value||"").trim().toLowerCase(),type=$("receiptTypeFilter")?.value||"",mode=$("receiptModeFilter")?.value||"";
-    const rows=payments.filter(p=>(!type||p.paymentType===type)&&(!mode||p.method===mode)&&[p.name,p.receiptName,p.memberId,"DG-"+String(p.id).padStart(6,"0")].some(v=>String(v||"").toLowerCase().includes(q)));
-    $("receiptsBody").innerHTML=rows.map(p=>'<tr><td><b>DG-'+String(p.id).padStart(6,"0")+'</b></td><td>'+dateOnly(p.paidAt)+'</td><td>'+safe(p.receiptName||p.name)+'</td><td>'+safe(p.description||receiptDescription(p))+'</td><td>'+safe(p.method)+'</td><td>'+money(p.receiptAmount??p.amount)+'</td><td><div class="actions"><button class="primary open-receipt" data-id="'+safe(p.id)+'">Preview / Edit</button><button class="secondary quick-receipt" data-id="'+safe(p.id)+'">Download</button></div></td></tr>').join("")||'<tr><td colspan="7" class="empty">No matching receipts found.</td></tr>';
-    $("receiptsBody").querySelectorAll(".open-receipt").forEach(b=>b.addEventListener("click",()=>openReceiptEditor(b.dataset.id)));
-    $("receiptsBody").querySelectorAll(".quick-receipt").forEach(b=>b.addEventListener("click",()=>openReceiptEditor(b.dataset.id,true)));
-  }
+
   function renderPayments(){
     $("paymentTotal").textContent=money(payments.reduce((n,p)=>n+Number(p.amount||0),0));
     $("paymentCount").textContent=payments.length+" transactions";
-    $("paymentsBody").innerHTML=payments.map(p=>'<tr><td>'+dateOnly(p.paidAt)+'</td><td>'+safe(p.name)+'</td><td>'+safe(p.paymentType==="membership"?"Session Charges":p.paymentType)+'</td><td>'+(p.periodStartDate&&p.periodEndDate?dateOnly(p.periodStartDate)+" – "+dateOnly(p.periodEndDate):safe(p.subscriptionMonth||"—"))+'</td><td>'+safe(p.method)+'</td><td>'+money(p.amount)+'</td><td>'+safe(p.reference||"—")+'</td><td><button class="secondary download-receipt" data-id="'+safe(p.id)+'">Download</button> <button class="secondary edit-payment" data-id="'+safe(p.id)+'">Edit</button></td></tr>').join("")||'<tr><td colspan="8" class="empty">No payments recorded yet.</td></tr>';
-    renderReceipts();
+    $("paymentsBody").innerHTML=payments.map(p=>'<tr><td>'+dateOnly(p.paidAt)+'</td><td>'+safe(p.name)+'</td><td>'+safe(p.paymentType==="membership"?"Session Charges":p.paymentType)+'</td><td>'+(p.periodStartDate&&p.periodEndDate?dateOnly(p.periodStartDate)+" – "+dateOnly(p.periodEndDate):safe(p.subscriptionMonth||"—"))+'</td><td>'+safe(p.method)+'</td><td>'+money(p.amount)+'</td><td>'+safe(p.reference||"—")+'</td><td><button class="secondary edit-payment" data-id="'+safe(p.id)+'">Edit</button></td></tr>').join("")||'<tr><td colspan="8" class="empty">No payments recorded yet.</td></tr>';
     $("paymentsBody").querySelectorAll(".edit-payment").forEach(b=>b.addEventListener("click",()=>editPayment(b.dataset.id)));
-    $("paymentsBody").querySelectorAll(".download-receipt").forEach(b=>b.addEventListener("click",()=>{const p=payments.find(x=>String(x.id)===b.dataset.id);if(p)downloadReceipt(p);}));
   }
-  function openReceiptEditor(id,downloadAfter=false){
-    const p=payments.find(x=>String(x.id)===String(id));if(!p)return;
-    activeReceiptId=String(p.id);$("rNumber").value="DG-"+String(p.id).padStart(6,"0");
-    $("rDate").value=String(p.receiptPaidAt||p.paidAt||"").slice(0,10);$("rName").value=p.receiptName||p.name||"";
-    const receiptMethod=p.receiptMethod||p.method;
-    $("rMethod").value=/m-?pesa/i.test(receiptMethod)?"M-Pesa":/paybill/i.test(receiptMethod)?"Paybill":"Cash";
-    $("rAmount").value=Number(p.receiptAmount??p.amount??0).toFixed(2);$("rDescription").value=p.description||receiptDescription(p);
-    $("receiptEditStatus").textContent="The paid-stamp date uses the saved receipt payment date.";
-    $("receiptModal").classList.remove("hidden");
-    if(downloadAfter)$("downloadEditedReceipt").focus();
-  }
-  async function saveReceiptDetails(){
-    const p=payments.find(x=>String(x.id)===activeReceiptId);if(!p)return false;
-    const receiptName=$("rName").value.trim(),description=$("rDescription").value.trim(),paidAt=$("rDate").value,method=$("rMethod").value,receiptAmount=Number($("rAmount").value);
-    if(!receiptName||!description||!paidAt||!Number.isFinite(receiptAmount)||receiptAmount<=0){toast("Enter a valid receipt amount, customer name, payment date and description.");return false;}
-    try{
-      await api("/api/payments/"+encodeURIComponent(activeReceiptId)+"/receipt",{method:"PUT",body:JSON.stringify({receiptName,description,receiptAmount,receiptMethod:method,receiptPaidAt:paidAt})});
-      p.receiptName=receiptName;p.description=description;p.receiptAmount=receiptAmount;p.receiptMethod=method;p.receiptPaidAt=paidAt;
-      renderPayments();$("receiptEditStatus").textContent="Saved. The updated receipt is ready.";toast("Receipt details saved.");return true;
-    }catch(err){toast(err.message);return false;}
-  }
-  $("closeReceipt").addEventListener("click",()=>$("receiptModal").classList.add("hidden"));
-  $("saveReceipt").addEventListener("click",saveReceiptDetails);
-  $("downloadEditedReceipt").addEventListener("click",async()=>{
-    const saved=await saveReceiptDetails();if(!saved)return;
-    const p=payments.find(x=>String(x.id)===activeReceiptId);if(p)await downloadReceipt(p);
-  });
-  ["receiptSearch","receiptTypeFilter","receiptModeFilter"].forEach(id=>$(id).addEventListener(id==="receiptSearch"?"input":"change",renderReceipts));
-  let weeklyAttendanceReport = null;
+
+
+
   function renderWeeklyAttendance(){
     if(!weeklyAttendanceReport)return;
     const rows=weeklyAttendanceReport.members||[];
@@ -259,94 +225,13 @@
     function words(v){if(!v)return "Zero";let a=[];for(const [size,label] of [[1000000000,"Billion"],[1000000,"Million"],[1000,"Thousand"],[1,""]])if(v>=size){const q=Math.floor(v/size);a.push(part(q)+(label?" "+label:""));v%=size;}return a.join(" ");}
     return "Kenya Shillings "+words(whole)+(cents?" and "+words(cents)+" Cents":"")+" Only";
   }
-  function receiptDescription(p){
-    if(p.description)return String(p.description);
-    if(p.paymentType==="registration")return "Gym registration fee";
-    if(p.paymentType==="membership"&&String(p.planAtPayment||"").toLowerCase()==="weekly")return "Weekly subscription";
-    if(p.paymentType==="membership"&&String(p.planAtPayment||"").toLowerCase()==="daily")return "Daily subscription";
-    if(p.paymentType==="membership"&&String(p.planAtPayment||"").toLowerCase()==="monthly"&& !p.subscriptionMonth)return "Monthly subscription";
-    if(p.paymentType==="membership"&&p.subscriptionMonth){const d=new Date(p.subscriptionMonth+"-01T00:00:00");return "Gym subscription for the month of "+d.toLocaleDateString("en-KE",{month:"long",year:"numeric"});}
-    if(p.paymentType==="membership"&&p.periodStartDate&&p.periodEndDate)return "Gym subscription from "+dateOnly(p.periodStartDate)+" to "+dateOnly(p.periodEndDate);
-    return p.paymentType==="membership"?"Gym subscription":"Other gym payment";
-  }
-  async function downloadReceipt(p){
-    if(!window.jspdf||!window.jspdf.jsPDF){toast("Receipt PDF tool is still loading. Refresh and try again.");return;}
-    if(!window.DIGITECH_RECEIPT_ARTWORK){toast("The original DigiTech receipt artwork is not loaded. Refresh and try again.");return;}
-    const {jsPDF}=window.jspdf,doc=new jsPDF({unit:"mm",format:"a6",orientation:"portrait"});
-    const W=105,H=148,amount=Math.max(0,Number(p.receiptAmount??p.amount??0)),method=String(p.receiptMethod||p.method||"Cash");
-    const paidAt=String(p.receiptPaidAt||p.paidAt||new Date().toISOString().slice(0,10)).slice(0,10);
-    const dateObj=v=>new Date(v+"T12:00:00");
-    const dateNumeric=v=>{const d=dateObj(v);return isNaN(d)?"—":[String(d.getDate()).padStart(2,"0"),String(d.getMonth()+1).padStart(2,"0"),d.getFullYear()].join("/")};
-    const dateStamp=v=>{const d=dateObj(v);return isNaN(d)?"—":d.toLocaleDateString("en-KE",{timeZone:"Africa/Nairobi",day:"2-digit",month:"short",year:"numeric"}).toUpperCase()};
-    const money=n=>Number(n||0).toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2});
-    // Use the uploaded DigiTech artwork as the page itself. Do not redraw or substitute its design.
-    doc.addImage(window.DIGITECH_RECEIPT_ARTWORK,"JPEG",0,0,W,H);
-    // Lightly wash out only the illustration area so descriptions remain easy to read.
-    try{
-      doc.setGState(new doc.GState({opacity:0.48}));
-      doc.setFillColor(255,255,255);doc.rect(7.5,70.7,92.0,32.3,"F");
-      doc.setGState(new doc.GState({opacity:1}));
-    }catch(e){}
-    // Restore the original table grid over the softened illustration.
-    doc.setDrawColor(174,180,176);doc.setLineWidth(0.18);
-    [7.5,17.4,79.5,99.5].forEach(x=>doc.line(x,70.6,x,103.0));
-    [70.6,74.8,79.5,84.3,88.9,93.7,98.4,103.0].forEach(y=>doc.line(7.5,y,99.5,y));
-    // Receipt number and date occupy the blank lines in the supplied master.
-    const rawId=String(p.receiptNumber||p.id||"").replace(/^DG-/i,"");
-    const receiptNo=/^[0-9]+$/.test(rawId)?rawId.padStart(5,"0"):("DG-"+rawId.slice(-8).toUpperCase());
-    doc.setTextColor(20,34,55);doc.setFont("helvetica","italic");doc.setFontSize(8.2);
-    doc.text(receiptNo,24.0,50.1,{maxWidth:20});
-    doc.text(dateNumeric(paidAt),77.0,50.1,{maxWidth:22});
-    const customerName=String(p.receiptName||p.name||"—").trim();
-    let nameSize=9.0;doc.setFont("helvetica","italic");
-    while(nameSize>5.2){doc.setFontSize(nameSize);if(doc.getTextWidth(customerName)<=70)break;nameSize-=0.2;}
-    doc.text(customerName,27.2,55.6,{maxWidth:71});
-    // Tick only the selected payment method; all original printed boxes remain untouched.
-    const normalizedMethod=method.toLowerCase().replace(/[^a-z]/g,"");
-    const selected=normalizedMethod.includes("paybill")?2:normalizedMethod.includes("mpesa")?1:0;
-    const boxes=[{x:27.2,y:59.4},{x:39.1,y:59.4},{x:52.4,y:59.4}];
-    const b=boxes[selected];doc.setDrawColor(18,54,104);doc.setLineWidth(0.75);
-    doc.line(b.x,b.y+1.1,b.x+1.0,b.y+2.0);doc.line(b.x+1.0,b.y+2.0,b.x+3.1,b.y-0.4);
-    // Enter descriptions and amounts in the existing rows.
-    const rawLines=String(p.description||receiptDescription(p)||"").split(/\\r?\\n/).map(s=>s.trim()).filter(Boolean);
-    const items=rawLines.slice(0,7).map(line=>{
-      const a=line.split("|").map(s=>s.trim());
-      if(a.length>=3&&a[0]&&Number.isFinite(Number(a[a.length-2]))&&Number.isFinite(Number(a[a.length-1])))
-        return{description:a.slice(0,-2).join(" | "),qty:Number(a[a.length-2]),amount:Number(a[a.length-1]),hasAmount:true};
-      return{description:line,qty:1,amount:null,hasAmount:false};
-    });
-    const itemized=items.length>0&&items.every(x=>x.hasAmount);
-    const subtotal=itemized?items.reduce((n,x)=>n+x.amount,0):amount;
-    const rowY=[72.7,77.3,81.9,86.5,91.1,95.7,100.3];
-    doc.setTextColor(22,36,55);doc.setFont("helvetica","italic");
-    items.forEach((item,index)=>{
-      const y=rowY[index];if(y>101.0)return;
-      doc.setFontSize(6.8);doc.text(String(item.qty),12.3,y,{align:"center"});
-      let fs=6.8;while(fs>5.0){doc.setFontSize(fs);if(doc.getTextWidth(item.description)<=58)break;fs-=0.2;}
-      doc.text(doc.splitTextToSize(item.description,58).slice(0,1),18.5,y);
-      if(item.hasAmount){doc.setFont("helvetica","italic");doc.setFontSize(6.8);doc.text(money(item.amount),96.2,y,{align:"right"});}
-      else if(items.length===1){doc.setFont("helvetica","italic");doc.setFontSize(7.4);doc.text(money(amount),96.2,y,{align:"right"});}
-    });
-    // Subtotal and total are printed in the original summary boxes.
-    doc.setFont("helvetica","italic");doc.setTextColor(20,34,55);doc.setFontSize(8.0);
-    doc.text(money(subtotal),98.5,109.4,{align:"right"});
-    doc.setFont("helvetica","italic");doc.setFontSize(8.2);
-    doc.text(money(amount),98.5,113.9,{align:"right"});
-    // Amount in words is written on the original lower line, not in numerals.
-    doc.setFont("helvetica","italic");let wordsSize=7.0;
-    const words=amountInWords(amount);
-    while(wordsSize>5.0){doc.setFontSize(wordsSize);if(doc.getTextWidth(words)<=68)break;wordsSize-=0.2;}
-    doc.text(words,29.3,123.3,{maxWidth:68});
-    // The original oval PAID stamp is already part of the artwork; fill only its date line.
-    doc.setFont("helvetica","bold");doc.setFontSize(4.4);doc.setTextColor(154,24,38);
-    doc.text(dateStamp(paidAt),84.8,130.2,{align:"center",maxWidth:14});
-    doc.save("DigiTech-Official-Receipt-"+receiptNo+".pdf");
-  }
-  async function loadReceiptBranding(){try{const r=await fetch("/api/site-settings");if(r.ok){const s=await r.json();brandLogo=s.logo||"";}}catch(e){}}
+
+
+
   async function refresh(){
     const results=await Promise.all([api("/api/members"),api("/api/payments"),api("/api/attendance")]);
     members=results[0];payments=results[1];attendance=results[2];
-    renderOverview();renderMembers();populateMemberSelects();renderWeightTracker();renderPayments();renderReceipts();renderAttendance();await loadWeeklyAttendance();
+    renderOverview();renderMembers();populateMemberSelects();renderWeightTracker();renderPayments();renderAttendance();await loadWeeklyAttendance();
   }
   document.querySelectorAll('input[name="paymentMode"]').forEach(r=>r.addEventListener("change",()=>{if(r.checked) $("pMethod").value=r.value;}));
   $("memberSearch").addEventListener("input",renderMembers);
@@ -491,7 +376,6 @@
   $("exportMembers").addEventListener("click",()=>downloadCSV("digitech-members.csv",[["Name","Member ID","Phone","Emergency Contact","Emergency Phone","Weight kg","Plan","Registration Fee","Membership Fee","Registration Date","Expiry"],...members.map(m=>[m.name,m.id,m.phone,m.emergencyName,m.emergencyPhone,m.weight,m.plan,m.regFee,m.membershipFee,m.regDate,m.expiresOn])]));
   $("exportPayments").addEventListener("click",()=>downloadCSV("digitech-payments.csv",[["Date","Member","Member ID","Amount","Type","Method","Reference"],...payments.map(p=>[p.paidAt,p.name,p.memberId,p.amount,p.paymentType,p.method,p.reference])]));
   $("pPaidAt").value=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});
-  loadReceiptBranding();
   $("wDate").value=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});
   refresh().catch(err=>{toast(err.message);$("statusSummary").textContent="Dashboard data could not load. Check database connection and refresh.";});
 })();
