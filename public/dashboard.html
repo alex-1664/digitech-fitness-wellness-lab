@@ -253,7 +253,7 @@ button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange)
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>\n<script src="js/receipt-artwork.js?v=1"></script>
-<script src="js/admin-dashboard.js?v=15"></script>
+<script src="js/admin-dashboard.js?v=16"></script>
 <script>(async()=>{try{const r=await fetch('/api/site-settings');const s=await r.json();if(s.logo){document.querySelectorAll('.brand-logo').forEach(img=>img.src=s.logo);}}catch(e){}})();</script>
 <script>
 (async()=>{try{const r=await fetch('/api/site-settings');const s=await r.json();if(s.logo){document.querySelectorAll('.brand-logo').forEach(img=>{img.src=s.logo;img.alt='Official DigiTech Fitness Lab logo';});}}catch(e){console.warn('Could not load DigiTech logo',e);}})();
