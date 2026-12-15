@@ -673,9 +673,13 @@ app.put("/api/payments/:id/receipt", requireAdmin, requireDatabase, async (req,r
   const receiptName=String(req.body.receiptName||"").trim().slice(0,120);
   const description=String(req.body.description||"").trim().slice(0,180);
   const receiptAmount=Number(req.body.receiptAmount);
-  if(!/^\d+$/.test(id)||!receiptName||!description||!Number.isFinite(receiptAmount)||receiptAmount<=0) return res.status(400).json({error:"Enter a valid receipt amount, customer name and description."});
+  const receiptMethod=String(req.body.receiptMethod||"Cash").trim();
+  const receiptPaidAt=String(req.body.receiptPaidAt||"").trim();
+  if(!/^\d+$/.test(id)||!receiptName||!description||!Number.isFinite(receiptAmount)||receiptAmount<=0||!["Cash","M-Pesa","Paybill"].includes(receiptMethod)||!/^\d{4}-\d{2}-\d{2}$/.test(receiptPaidAt)) {
+    return res.status(400).json({error:"Enter a valid receipt name, description, amount, payment method and date."});
+  }
   try {
-    const result=await pool.query('UPDATE payments SET receipt_name=$2,description=$3,receipt_amount=$4 WHERE id=$1 RETURNING id,receipt_name AS "receiptName",description,receipt_amount AS "receiptAmount"',[id,receiptName,description,receiptAmount]);
+    const result=await pool.query('UPDATE payments SET receipt_name=$2,description=$3,receipt_amount=$4,receipt_method=$5,receipt_paid_at=$6::date WHERE id=$1 RETURNING id,receipt_name AS "receiptName",description,receipt_amount AS "receiptAmount",receipt_method AS "receiptMethod",receipt_paid_at AS "receiptPaidAt"',[id,receiptName,description,receiptAmount,receiptMethod,receiptPaidAt]);
     if(!result.rowCount) return res.status(404).json({error:"Payment record not found."});
     res.json({ok:true,message:"Receipt details saved.",receipt:result.rows[0]});
   } catch(error){console.error("Receipt details update failed:",error.message);res.status(500).json({error:"Could not save receipt details."});}
