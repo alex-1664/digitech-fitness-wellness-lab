@@ -33,6 +33,27 @@ button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange)
 @media(max-width:560px){.check-grid{grid-template-columns:1fr}}
 #membersBody tr:nth-child(odd) td{background:#e3f2fd}#membersBody tr:nth-child(even) td{background:#fff}#membersBody td.member-row-number{font-weight:900;color:#111!important;text-align:center;width:48px}</style>
 <link rel="stylesheet" href="/css/digitech-theme.css?v=1">
+<style>
+.attendance-intro{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.attendance-intro h2{margin:0 0 4px}.attendance-intro .sub{margin:0}
+.attendance-tabs{display:flex;gap:9px;flex-wrap:wrap;margin:0 0 16px;padding:2px 0 4px}
+button.attendance-tab-btn{background:#fff!important;color:#56364f!important;border:1px solid #f0ded1!important;padding:10px 13px;border-radius:9px;min-height:42px;font-size:13px;font-weight:800;box-shadow:0 2px 7px #56364f0a}
+button.attendance-tab-btn:hover{background:#fff0f6!important;border-color:#efa1c2!important;color:#56364f!important}
+button.attendance-tab-btn.active{background:#f47721!important;color:#fff!important;border-color:#f47721!important;box-shadow:0 5px 14px #f4772130}
+.attendance-tab-panel{display:none}.attendance-tab-panel.active{display:block}
+.attendance-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:16px}
+.attendance-list-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.attendance-list-head h2{margin:0 0 4px}.attendance-list-head .sub{margin:0}
+.attendance-method{display:inline-flex;align-items:center;gap:5px;padding:5px 9px;border-radius:18px;font-size:11px;font-weight:800;white-space:nowrap}
+.attendance-method.qr{background:#fff0e4;color:#a94a08;border:1px solid #ffd6b8}
+.attendance-method.manual{background:#fff0f6;color:#914c6b;border:1px solid #f4d3e2}
+.attendance-method.old{background:#f2f4f7;color:#596273}
+.qr-success-banner{padding:12px 14px;margin-top:14px;background:#fff0e4;border:1px solid #ffd6b8;border-radius:10px;color:#8f430d;font-weight:800}
+#attendanceLastUpdated{margin-top:10px;font-size:11px}
+#todayAttendanceBody tr:first-child td{background:#fff9f4}
+@media(max-width:760px){.attendance-metrics{grid-template-columns:1fr 1fr}.attendance-intro{align-items:flex-start;flex-direction:column}.attendance-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}button.attendance-tab-btn{width:100%;padding:10px 8px;font-size:12px}.attendance-list-head{align-items:flex-start;flex-direction:column}}
+@media(max-width:440px){.attendance-metrics{grid-template-columns:1fr 1fr;gap:9px}.attendance-metrics .card{padding:12px}.attendance-metrics .metric{font-size:22px}}
+</style>
 </head>
 <body>
 <div class="app">
@@ -169,38 +190,72 @@ button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange)
 <select id="receiptModeFilter"><option value="">All payment modes</option><option>Cash</option><option>M-Pesa</option><option>Paybill</option></select></div>
 <div class="table-wrap"><table><thead><tr><th>Receipt No.</th><th>Payment date</th><th>Customer</th><th>Description</th><th>Mode</th><th>Amount</th><th>Actions</th></tr></thead><tbody id="receiptsBody"></tbody></table></div></div></section>
 <section class="section" id="page-attendance">
-<div class="panel"><h2>Attendance reports &amp; SMS follow-up</h2><p class="sub">Weekly member attendance totals and follow-up for inactive members.</p></div>
-<div class="panel"><h2>Weekly attendance &amp; member remarks</h2><p class="sub">Attendance is totalled Monday to Sunday. Each member is counted once per day.</p><div class="toolbar"><label for="attendanceWeekStart">Week starting (Monday)</label><input type="date" id="attendanceWeekStart"><button class="secondary" id="currentAttendanceWeek" type="button">This week</button><button class="secondary" id="exportWeeklyAttendance" type="button">Export weekly report</button></div><div class="grid2"><div class="panel"><div class="metric" id="weeklyMemberCount">0</div><div class="metric-note">Members in report</div></div><div class="panel"><div class="metric" id="weeklyVisitTotal">0</div><div class="metric-note">Total visits this week</div></div></div><p class="sub" id="weeklyAttendanceRange"></p><div class="table-wrap"><table><thead><tr><th>Member</th><th>Member ID</th><th>Plan</th><th>Days attended</th><th>Remarks</th></tr></thead><tbody id="weeklyAttendanceBody"></tbody></table></div></div>
-
-<div class="panel" id="inactiveFollowupPanel">
-  <h2>Inactive Members Follow-up</h2>
-  <p class="sub">Find members who have not checked in for the selected number of days. Members with no attendance history are measured from their registration date.</p>
-  <div class="toolbar">
-    <label for="inactiveDaysFilter">Away for at least</label>
-    <select id="inactiveDaysFilter"><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option><option value="60">60 days</option></select>
-    <button class="secondary" id="refreshInactiveMembers" type="button">Refresh list</button>
-    <button class="secondary" id="inactiveSmsHistoryBtn" type="button">SMS history</button>
-  </div>
-  <div class="notice">Monthly limit: one accepted reactivation SMS per member per calendar month. Failed messages can be retried. EgoSMS acceptance is recorded separately from final delivery confirmation. To receive delivered/undelivered updates, set the EgoSMS Forward Message URL to https://digitech-fitness-wellness-lab-2.onrender.com/api/egosms/transaction-status under Settings → API Settings.</div>
-  <div class="field full" style="margin-bottom:12px">
-    <label for="inactiveSmsMessage">Follow-up SMS message — use [Member Name] for automatic personalization</label>
-    <textarea id="inactiveSmsMessage" maxlength="1000">Hello [Member Name], we miss you at DigiTech Fitness & Wellness Lab! Your fitness journey matters. Come back and let's continue working towards your goals. We look forward to welcoming you! — DigiTech Ishiara</textarea>
-  </div>
-  <div class="actions" style="margin-bottom:12px">
-    <button class="primary" id="sendInactiveSelected" type="button">Send SMS to selected</button>
-    <span class="sub" id="inactiveFollowupSummary">Loading inactive members…</span>
-  </div>
-  <div class="table-wrap"><table><thead><tr><th><input type="checkbox" id="selectAllInactive" aria-label="Select all eligible members"></th><th>Member</th><th>Phone</th><th>Last attendance</th><th>Days away</th><th>Last SMS</th><th>Action</th></tr></thead><tbody id="inactiveMembersBody"><tr><td colspan="7" class="empty">Loading…</td></tr></tbody></table></div>
-  <div id="inactiveSmsHistory" class="hidden" style="margin-top:18px"><h3>Reactivation SMS history</h3><div class="table-wrap"><table><thead><tr><th>Date sent</th><th>Member</th><th>Phone</th><th>Status</th><th>Delivery report date</th><th>Provider reference</th></tr></thead><tbody id="inactiveSmsHistoryBody"></tbody></table></div></div>
+<div class="panel attendance-intro"><div><h2>Attendance management</h2><p class="sub">Check member arrivals, record attendance and review attendance patterns.</p></div><button class="secondary" id="refreshAttendanceNow" type="button">↻ Refresh check-ins</button></div>
+<nav class="attendance-tabs" aria-label="Attendance sections">
+<button class="attendance-tab-btn active" type="button" data-attendance-tab="today">✓ Today's Check-ins</button>
+<button class="attendance-tab-btn" type="button" data-attendance-tab="qr">▦ QR Scanner</button>
+<button class="attendance-tab-btn" type="button" data-attendance-tab="manual">✍ Manual Attendance</button>
+<button class="attendance-tab-btn" type="button" data-attendance-tab="checklist">☑ Attendance Checklist</button>
+<button class="attendance-tab-btn" type="button" data-attendance-tab="weekly">▤ Weekly Report</button>
+<button class="attendance-tab-btn" type="button" data-attendance-tab="inactive">♡ Inactive Members</button>
+<button class="attendance-tab-btn" type="button" data-attendance-tab="history">▣ Attendance History</button>
+</nav>
+<div class="attendance-tab-panel active" id="attendance-tab-today">
+<div class="attendance-metrics">
+<div class="card"><div class="metric-label">Checked in today</div><div class="metric" id="todayAttendance">0</div><div class="metric-note">All recorded arrivals today</div></div>
+<div class="card"><div class="metric-label">QR check-ins</div><div class="metric" id="todayQrAttendance">0</div><div class="metric-note">Members who checked in by QR</div></div>
+<div class="card"><div class="metric-label">Manual check-ins</div><div class="metric" id="todayManualAttendance">0</div><div class="metric-note">Admin recorded arrivals</div></div>
 </div>
-<div class="grid2">
-<div class="panel"><h2>QR attendance scanner</h2><p class="sub">Print one permanent QR code for the gym entrance. Members scan it with WhatsApp camera, their phone camera, or any QR scanner, then verify using their member ID and registered phone.<div class="notice">This QR code stays the same when new members join. New registrations are automatically recognised by the live member database.</div><div class="actions"><a class="primary" href="/attendance-qr.html" target="_blank" rel="noopener">Generate / print permanent QR</a></div><hr style="border:0;border-top:1px solid var(--line);margin:16px 0"><h2>Admin camera scanner (optional)</h2><p class="sub">You can still scan existing individual member QR cards using the admin camera.</p></p><div id="attendanceQrReader" style="width:100%;max-width:440px;margin:12px auto"></div><div class="actions"><button class="primary" id="startAttendanceScanner" type="button">Start camera scanner</button><button class="secondary" id="stopAttendanceScanner" type="button">Stop scanner</button><a class="secondary" href="/qr-cards.html" target="_blank" rel="noopener">Print member QR cards</a></div><p class="sub" id="qrScanStatus">Camera access requires HTTPS and permission.</p></div>
-<div class="panel"><h2>Manual attendance</h2><form id="attendanceForm" class="form-grid"><div class="field full"><label>Member</label><select id="aMember" required><option value="">Select member</option></select></div><div class="field full actions"><button class="primary" type="submit">Mark present</button><button class="secondary" type="button" id="checkoutBtn">Check out</button></div></form><p class="sub">Admin can record attendance manually. Each member can only be marked once per Nairobi calendar day. Expired memberships are blocked.</p></div>
+<div class="panel">
+<div class="attendance-list-head"><div><h2>People checked in today</h2><p class="sub">New QR check-ins appear here automatically while this page is open.</p></div><span class="badge active" id="attendanceLiveStatus">Live updates on</span></div>
+<div class="table-wrap"><table><thead><tr><th>Time</th><th>Member</th><th>Member ID</th><th>Check-in method</th><th>Attendance</th></tr></thead><tbody id="todayAttendanceBody"><tr><td colspan="5" class="empty">Loading today's check-ins…</td></tr></tbody></table></div>
+<p class="sub" id="attendanceLastUpdated">Waiting for attendance records…</p>
 </div>
-<div class="panel"><h2>Today's attendance checklist</h2><div class="toolbar"><input id="attendanceSearch" placeholder="Find member by name or ID"><button class="primary" id="markSelectedPresent" type="button">Mark selected present</button></div><div class="table-wrap"><table><thead><tr><th>Select</th><th>Member</th><th>Member ID</th><th>Plan</th><th>Today's status</th></tr></thead><tbody id="attendanceChecklistBody"></tbody></table></div><p class="sub">Tick members who are present, then select “Mark selected present”. Already recorded members are locked for today.</p></div>
-<div class="grid2"><div class="panel"><h2>Today's attendance</h2><div class="metric" id="todayAttendance">0</div><div class="metric-note">Members checked in today</div></div><div class="panel"><h2>Attendance actions</h2><button class="secondary" id="exportAttendance" type="button">Export attendance CSV</button><p class="sub">Download a copy of the attendance history for your records.</p></div></div>
-
-<div class="panel"><h2>Attendance history</h2><div class="table-wrap"><table><thead><tr><th>Date</th><th>Member</th><th>Member ID</th><th>Check-in</th><th>Check-out</th></tr></thead><tbody id="attendanceBody"></tbody></table></div></div>
+</div>
+<div class="attendance-tab-panel" id="attendance-tab-qr">
+<div class="panel"><h2>Member QR check-in</h2><p class="sub">Members can scan the permanent gym QR poster and enter their ID number, or you can scan a member's individual QR card using the admin camera.</p>
+<div class="notice">The permanent QR poster is for member self check-in. Individual QR cards can be scanned here by the gym admin. Both methods are identified as QR check-ins in Today's Check-ins.</div>
+<div class="actions"><a class="primary" href="/attendance-qr.html" target="_blank" rel="noopener">Generate / print permanent QR poster</a><a class="secondary" href="/qr-cards.html" target="_blank" rel="noopener">Print member QR cards</a></div>
+<hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
+<h2>Admin camera scanner</h2><p class="sub">Point the camera at a DigiTech member QR card.</p>
+<div id="attendanceQrReader" style="width:100%;max-width:440px;margin:12px auto"></div>
+<div class="actions"><button class="primary" id="startAttendanceScanner" type="button">Start camera scanner</button><button class="secondary" id="stopAttendanceScanner" type="button">Stop scanner</button></div>
+<p class="sub" id="qrScanStatus">Camera access requires HTTPS and permission.</p>
+<div class="qr-success-banner" id="qrLastCheckin" aria-live="polite">No QR check-in received during this session yet.</div>
+</div>
+</div>
+<div class="attendance-tab-panel" id="attendance-tab-manual">
+<div class="panel"><h2>Manual member attendance</h2><p class="sub">Use this when a member cannot scan a QR code or does not have a smartphone.</p>
+<form id="attendanceForm" class="form-grid"><div class="field full"><label>Member</label><select id="aMember" required><option value="">Select member</option></select></div><div class="field full actions"><button class="primary" type="submit">Mark present</button><button class="secondary" type="button" id="checkoutBtn">Check out</button></div></form>
+<p class="sub">Each member can only be checked in once per Nairobi calendar day.</p></div>
+</div>
+<div class="attendance-tab-panel" id="attendance-tab-checklist">
+<div class="panel"><h2>Today's attendance checklist</h2><p class="sub">Select members who are present, then mark them present together.</p>
+<div class="toolbar"><input id="attendanceSearch" placeholder="Find member by name or ID"><button class="primary" id="markSelectedPresent" type="button">Mark selected present</button></div>
+<div class="table-wrap"><table><thead><tr><th>Select</th><th>Member</th><th>Member ID</th><th>Plan</th><th>Today's status</th></tr></thead><tbody id="attendanceChecklistBody"></tbody></table></div>
+<p class="sub">Already checked-in members are locked for today.</p></div>
+</div>
+<div class="attendance-tab-panel" id="attendance-tab-weekly">
+<div class="panel"><h2>Weekly attendance &amp; member remarks</h2><p class="sub">Attendance is totalled Monday to Sunday. Each member is counted once per day.</p>
+<div class="toolbar"><label for="attendanceWeekStart">Week starting (Monday)</label><input type="date" id="attendanceWeekStart"><button class="secondary" id="currentAttendanceWeek" type="button">This week</button><button class="secondary" id="exportWeeklyAttendance" type="button">Export weekly report</button></div>
+<div class="grid2"><div class="panel"><div class="metric" id="weeklyMemberCount">0</div><div class="metric-note">Members in report</div></div><div class="panel"><div class="metric" id="weeklyVisitTotal">0</div><div class="metric-note">Total visits this week</div></div></div>
+<p class="sub" id="weeklyAttendanceRange"></p><div class="table-wrap"><table><thead><tr><th>Member</th><th>Member ID</th><th>Plan</th><th>Days attended</th><th>Remarks</th></tr></thead><tbody id="weeklyAttendanceBody"></tbody></table></div></div>
+</div>
+<div class="attendance-tab-panel" id="attendance-tab-inactive">
+<div class="panel" id="inactiveFollowupPanel"><h2>Inactive members follow-up</h2>
+<p class="sub">Find members who have not checked in for the selected number of days. Members with no attendance history are measured from their registration date.</p>
+<div class="toolbar"><label for="inactiveDaysFilter">Away for at least</label><select id="inactiveDaysFilter"><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option><option value="60">60 days</option></select><button class="secondary" id="refreshInactiveMembers" type="button">Refresh list</button><button class="secondary" id="inactiveSmsHistoryBtn" type="button">SMS history</button></div>
+<div class="notice">Monthly limit: one accepted reactivation SMS per member per calendar month. Failed messages can be retried. EgoSMS acceptance is recorded separately from final delivery confirmation. To receive delivered/undelivered updates, set the EgoSMS Forward Message URL to https://digitech-fitness-wellness-lab-2.onrender.com/api/egosms/transaction-status under Settings → API Settings.</div>
+<div class="field full" style="margin-bottom:12px"><label for="inactiveSmsMessage">Follow-up SMS message — use [Member Name] for automatic personalization</label><textarea id="inactiveSmsMessage" maxlength="1000">Hello [Member Name], we miss you at DigiTech Fitness & Wellness Lab! Your fitness journey matters. Come back and let's continue working towards your goals. We look forward to welcoming you! — DigiTech Ishiara</textarea></div>
+<div class="actions" style="margin-bottom:12px"><button class="primary" id="sendInactiveSelected" type="button">Send SMS to selected</button><span class="sub" id="inactiveFollowupSummary">Open this section to load inactive members.</span></div>
+<div class="table-wrap"><table><thead><tr><th><input type="checkbox" id="selectAllInactive" aria-label="Select all eligible members"></th><th>Member</th><th>Phone</th><th>Last attendance</th><th>Days away</th><th>Last SMS</th><th>Action</th></tr></thead><tbody id="inactiveMembersBody"><tr><td colspan="7" class="empty">Open this section to load inactive members.</td></tr></tbody></table></div>
+<div id="inactiveSmsHistory" class="hidden" style="margin-top:18px"><h3>Reactivation SMS history</h3><div class="table-wrap"><table><thead><tr><th>Date sent</th><th>Member</th><th>Phone</th><th>Status</th><th>Delivery report date</th><th>Provider reference</th></tr></thead><tbody id="inactiveSmsHistoryBody"></tbody></table></div></div>
+</div>
+</div>
+<div class="attendance-tab-panel" id="attendance-tab-history">
+<div class="panel"><div class="attendance-list-head"><div><h2>Attendance history</h2><p class="sub">Review previous member arrivals and check-outs.</p></div><button class="secondary" id="exportAttendance" type="button">Export attendance CSV</button></div>
+<div class="table-wrap"><table><thead><tr><th>Date</th><th>Member</th><th>Member ID</th><th>Check-in</th><th>Check-out</th><th>Method</th></tr></thead><tbody id="attendanceBody"></tbody></table></div></div>
+</div>
 </section>
 <section class="section" id="page-reports">
 <div class="cards"><div class="card"><div class="metric-label">Total members</div><div class="metric" id="rMembers">0</div></div><div class="card"><div class="metric-label">Registration fees</div><div class="metric" id="rReg">KSh 0</div></div><div class="card"><div class="metric-label">Membership fees</div><div class="metric" id="rMembership">KSh 0</div></div><div class="card"><div class="metric-label">Payment ledger</div><div class="metric" id="rPayments">KSh 0</div></div></div>
