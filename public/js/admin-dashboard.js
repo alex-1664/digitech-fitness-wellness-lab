@@ -35,15 +35,36 @@
   };
   const today = new Date();
   $("todayLabel").textContent = today.toLocaleDateString("en-KE",{weekday:"long",year:"numeric",month:"long",day:"numeric"});
+
+  function showAttendanceTab(tab){
+    const tabs=["today","qr","manual","checklist","weekly","inactive","history"];
+    const selected=tabs.includes(tab)?tab:"today";
+    document.querySelectorAll(".attendance-tab-panel").forEach(panel=>panel.classList.toggle("active",panel.id==="attendance-tab-"+selected));
+    document.querySelectorAll("[data-attendance-tab]").forEach(button=>{
+      const active=button.dataset.attendanceTab===selected;
+      button.classList.toggle("active",active);
+      button.setAttribute("aria-pressed",active?"true":"false");
+    });
+    if(selected==="today") refreshAttendanceOnly().catch(err=>toast(err.message));
+    if(selected==="weekly") loadWeeklyAttendance().catch(err=>toast(err.message));
+    if(selected==="inactive") loadInactiveMembers().catch(err=>toast(err.message));
+  }
+  document.querySelectorAll("[data-attendance-tab]").forEach(button=>button.addEventListener("click",()=>showAttendanceTab(button.dataset.attendanceTab)));
+
+  async function refreshAttendanceOnly(){
+    attendance=await api("/api/attendance");
+    renderAttendance();
+  }
+
   function showPage(page){
     document.querySelectorAll(".section").forEach(el=>el.classList.toggle("active",el.id==="page-"+page));
     document.querySelectorAll("nav button").forEach(el=>el.classList.toggle("active",el.dataset.page===page));
-    const titles={overview:"Dashboard overview",website:"Website visitors",members:"Member directory",weights:"Weight progress",register:"Register a member",payments:"Payments",receipts:"Receipts management centre",attendance:"Attendance register",reports:"Reports"};
+    const titles={overview:"Dashboard overview",website:"Website visitors",members:"Member directory",weights:"Weight progress",register:"Register a member",payments:"Payments",receipts:"Receipts management centre",attendance:"Attendance",reports:"Reports"};
     $("pageTitle").textContent=titles[page]||"Dashboard";
     if(page==="register") $("mName").focus();
     if(page==="website") loadWebsiteAnalytics().catch(err=>toast(err.message));
     if(page==="weights") renderWeightTracker();
-    if(page==="attendance"){ loadInactiveMembers().catch(err=>toast(err.message)); loadWeeklyAttendance().catch(err=>toast(err.message)); }
+    if(page==="attendance") showAttendanceTab("today");
   }
   document.querySelectorAll("[data-page]").forEach(btn=>btn.addEventListener("click",()=>showPage(btn.dataset.page)));
   document.querySelectorAll("[data-go]").forEach(btn=>btn.addEventListener("click",()=>showPage(btn.dataset.go)));
@@ -244,13 +265,25 @@
 
   function renderAttendance(){
     const todayKey=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});
-    const todayRows=attendance.filter(a=>new Date(a.checkIn).toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"})===todayKey);
+    const todayRows=attendance.filter(a=>new Date(a.checkIn).toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"})===todayKey)
+      .sort((a,b)=>new Date(b.checkIn)-new Date(a.checkIn));
     const present=new Set(todayRows.map(a=>a.memberId));
+    const isQr=a=>["qr_card","member_qr"].includes(String(a.checkInMethod||""));
+    const methodLabel=a=>a.checkInMethod==="qr_card"?"QR member card":a.checkInMethod==="member_qr"?"Permanent QR":a.checkInMethod==="manual"?"Manual":a.checkInMethod==="bulk"?"Bulk manual":"Earlier record";
+    const timeLabel=value=>new Date(value).toLocaleTimeString("en-KE",{timeZone:"Africa/Nairobi",hour:"2-digit",minute:"2-digit"});
+    const qrRows=todayRows.filter(isQr);
     $("todayAttendance").textContent=todayRows.length;
-    $("attendanceBody").innerHTML=attendance.map(a=>'<tr><td>'+dateOnly(a.checkIn)+'</td><td>'+safe(a.name)+'</td><td>'+safe(a.memberId)+'</td><td>'+new Date(a.checkIn).toLocaleTimeString("en-KE",{timeZone:"Africa/Nairobi",hour:"2-digit",minute:"2-digit"})+'</td><td>'+(a.checkOut?new Date(a.checkOut).toLocaleTimeString("en-KE",{timeZone:"Africa/Nairobi",hour:"2-digit",minute:"2-digit"}):'<span class="badge warn">Still in</span>')+'</td></tr>').join("")||'<tr><td colspan="5" class="empty">No attendance records yet.</td></tr>';
+    $("todayQrAttendance").textContent=qrRows.length;
+    $("todayManualAttendance").textContent=todayRows.length-qrRows.length;
+    $("todayAttendanceBody").innerHTML=todayRows.map(a=>'<tr><td><b>'+timeLabel(a.checkIn)+'</b></td><td><b>'+safe(a.name)+'</b></td><td>'+safe(a.memberId)+'</td><td><span class="attendance-method '+(isQr(a)?"qr":a.checkInMethod==="legacy"?"old":"manual")+'">'+(isQr(a)?"▦ ":"")+safe(methodLabel(a))+'</span></td><td>'+(a.checkOut?'<span class="badge warn">Checked out</span>':'<span class="badge active">Checked in</span>')+'</td></tr>').join("")||'<tr><td colspan="5" class="empty">No one has checked in today yet.</td></tr>';
+    $("attendanceBody").innerHTML=attendance.map(a=>'<tr><td>'+dateOnly(a.checkIn)+'</td><td>'+safe(a.name)+'</td><td>'+safe(a.memberId)+'</td><td>'+timeLabel(a.checkIn)+'</td><td>'+(a.checkOut?timeLabel(a.checkOut):'<span class="badge warn">Still in</span>')+'</td><td><span class="attendance-method '+(isQr(a)?"qr":a.checkInMethod==="legacy"?"old":"manual")+'">'+safe(methodLabel(a))+'</span></td></tr>').join("")||'<tr><td colspan="6" class="empty">No attendance records yet.</td></tr>';
+    const latestQr=qrRows[0];
+    if(latestQr&&$("qrLastCheckin")) $("qrLastCheckin").textContent="Latest QR check-in: "+latestQr.name+" ("+latestQr.memberId+") · "+timeLabel(latestQr.checkIn)+".";
+    else if($("qrLastCheckin")) $("qrLastCheckin").textContent="No QR check-in recorded today yet.";
+    if($("attendanceLastUpdated")) $("attendanceLastUpdated").textContent="Last updated: "+new Date().toLocaleTimeString("en-KE",{timeZone:"Africa/Nairobi",hour:"2-digit",minute:"2-digit",second:"2-digit"})+" · refreshes automatically every 10 seconds.";
     const q=($("attendanceSearch")?.value||"").trim().toLowerCase();
     const visible=members.filter(m=>[m.name,m.id].some(v=>String(v||"").toLowerCase().includes(q)));
-    $("attendanceChecklistBody").innerHTML=visible.map(m=>'<tr><td><input type="checkbox" class="attendance-pick" value="'+safe(m.id)+'" '+(present.has(m.id)?'disabled':'')+'></td><td>'+safe(m.name)+'</td><td>'+safe(m.id)+'</td><td>'+safe(m.plan)+'</td><td>'+(present.has(m.id)?'<span class="badge">Present</span>':'<span class="badge warn">Not marked</span>')+'</td></tr>').join("")||'<tr><td colspan="5" class="empty">No matching members.</td></tr>';
+    $("attendanceChecklistBody").innerHTML=visible.map(m=>'<tr><td><input type="checkbox" class="attendance-pick" value="'+safe(m.id)+'" '+(present.has(m.id)?'disabled':'')+'></td><td>'+safe(m.name)+'</td><td>'+safe(m.id)+'</td><td>'+safe(m.plan)+'</td><td>'+(present.has(m.id)?'<span class="badge active">Present</span>':'<span class="badge warn">Not marked</span>')+'</td></tr>').join("")||'<tr><td colspan="5" class="empty">No matching members.</td></tr>';
   }
   function amountInWords(value){
     const n=Math.round(Number(value||0)*100)/100, whole=Math.floor(n), cents=Math.round((n-whole)*100);
@@ -346,7 +379,7 @@
   async function refresh(){
     const results=await Promise.all([api("/api/members"),api("/api/payments"),api("/api/attendance")]);
     members=results[0];payments=results[1];attendance=results[2];
-    renderOverview();renderMembers();populateMemberSelects();renderWeightTracker();renderPayments();renderReceipts();renderAttendance();await loadWeeklyAttendance();
+    renderOverview();renderMembers();populateMemberSelects();renderWeightTracker();renderPayments();renderReceipts();renderAttendance();
   }
   document.querySelectorAll('input[name="paymentMode"]').forEach(r=>r.addEventListener("change",()=>{if(r.checked) $("pMethod").value=r.value;}));
   $("memberSearch").addEventListener("input",renderMembers);
@@ -449,6 +482,7 @@
           if(!qr.memberId||!qr.token)throw new Error("This is not a DigiTech member QR card.");
           const result=await api("/api/attendance/scan",{method:"POST",body:JSON.stringify({memberId:qr.memberId,token:qr.token})});
           $("qrScanStatus").textContent="✓ "+result.name+" — attendance submitted successfully.";
+          if($("qrLastCheckin")) $("qrLastCheckin").textContent="✓ "+result.name+" ("+qr.memberId+") checked in by QR just now.";
           playAttendanceClick();toast(result.message);await refresh();
         }catch(err){$("qrScanStatus").textContent=err.message;toast(err.message);}
         finally{setTimeout(()=>{scanBusy=false;},1800);}
@@ -466,6 +500,7 @@
   $("sendInactiveSelected").addEventListener("click",()=>sendInactiveSms([...document.querySelectorAll(".inactive-pick:checked")].map(el=>el.value)));
   $("selectAllInactive").addEventListener("change",event=>document.querySelectorAll(".inactive-pick:not(:disabled)").forEach(el=>{el.checked=event.target.checked;}));
   $("inactiveSmsHistoryBtn").addEventListener("click",()=>loadInactiveSmsHistory().catch(err=>toast(err.message)));
+  $("refreshAttendanceNow").addEventListener("click",()=>refreshAttendanceOnly().then(()=>toast("Attendance check-ins refreshed.")).catch(err=>toast(err.message)));
   $("attendanceSearch").addEventListener("input",renderAttendance);
   $("attendanceWeekStart").addEventListener("change",()=>loadWeeklyAttendance().catch(err=>toast(err.message)));
   $("currentAttendanceWeek").addEventListener("click",()=>{$("attendanceWeekStart").value="";loadWeeklyAttendance().catch(err=>toast(err.message));});
@@ -483,7 +518,7 @@
     if(saved>0)playAttendanceClick();
     toast(saved+" member(s) marked present."+ (failed.length?" "+failed.join(" | "):""));
   });
-  $("exportAttendance").addEventListener("click",()=>downloadCSV("digitech-attendance.csv",[["Date","Member","Member ID","Check-in","Check-out"],...attendance.map(a=>[a.checkIn,a.name,a.memberId,a.checkIn,a.checkOut||"Still in"])]));
+  $("exportAttendance").addEventListener("click",()=>downloadCSV("digitech-attendance.csv",[["Date","Member","Member ID","Check-in","Check-out","Method"],...attendance.map(a=>[a.checkIn,a.name,a.memberId,a.checkIn,a.checkOut||"Still in",a.checkInMethod||"legacy"])]));
   function downloadCSV(name,rows){
     const csv=rows.map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\n");
     const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);
@@ -494,4 +529,7 @@
   loadReceiptBranding();
   $("wDate").value=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});
   refresh().catch(err=>{toast(err.message);$("statusSummary").textContent="Dashboard data could not load. Check database connection and refresh.";});
+  // Keep the Today's Check-ins list current when members check in from the QR poster.
+  setInterval(()=>{if($("page-attendance")?.classList.contains("active")) refreshAttendanceOnly().catch(()=>{});},10000);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden&&$("page-attendance")?.classList.contains("active"))refreshAttendanceOnly().catch(()=>{});});
 })();
