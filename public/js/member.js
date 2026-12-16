@@ -2,6 +2,25 @@ const money=n=>"KSh "+Number(n||0).toLocaleString("en-KE",{maximumFractionDigits
 const date=v=>v?new Date(v).toLocaleDateString("en-KE",{day:"2-digit",month:"short",year:"numeric"}):"Not set";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function api(url){const r=await fetch(url);const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"Could not load information.");return d;}
+function renderGoalPhotos(items){
+ const root=document.getElementById("goalPhotoGallery");if(!root)return;
+ if(!Array.isArray(items)||!items.length){root.innerHTML='<p class="empty">Your photo journey starts here. Add your first progress photo above.</p>';return;}
+ root.innerHTML='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin-top:14px">'+items.map(p=>'<article style="border:1px solid #f0dce6;border-radius:12px;overflow:hidden;background:#fff8fb"><img src="'+p.imageData+'" alt="Your private goals challenge progress photo" loading="lazy" style="width:100%;aspect-ratio:1/1;object-fit:cover;display:block"><div style="padding:10px"><b style="font-size:12px;color:#C04483">'+esc(date(p.photoDate))+'</b><p style="font-size:12px;margin:6px 0;overflow-wrap:anywhere">'+esc(p.caption||"Progress photo")+'</p><button type="button" class="dark goal-photo-delete" data-id="'+Number(p.id)+'" style="font-size:11px;padding:7px 9px">Delete photo</button></div></article>').join("")+'</div>';
+ root.querySelectorAll(".goal-photo-delete").forEach(button=>button.addEventListener("click",async()=>{if(!confirm("Delete this progress photo?"))return;button.disabled=true;try{const response=await fetch("/api/member/goal-photos/"+button.dataset.id,{method:"DELETE",credentials:"same-origin"});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Could not delete photo.");renderGoalPhotos(data.photos||await api("/api/member/goal-photos"));}catch(error){alert(error.message);button.disabled=false;}}));
+}
+const goalPhotoForm=document.getElementById("goalPhotoForm");
+if(goalPhotoForm){
+ const fileInput=document.getElementById("goalPhotoFile"),preview=document.getElementById("goalPhotoPreview"),message=document.getElementById("goalPhotoMessage");
+ fileInput.addEventListener("change",()=>{preview.innerHTML="";const file=fileInput.files&&fileInput.files[0];if(!file)return;if(!/^image\/(jpeg|png|webp)$/.test(file.type)){message.textContent="Please choose a JPG, PNG or WebP image.";fileInput.value="";return;}const url=URL.createObjectURL(file);const img=document.createElement("img");img.src=url;img.alt="Selected progress photo preview";img.style.cssText="width:120px;height:120px;object-fit:cover;border-radius:10px";preview.appendChild(img);});
+ goalPhotoForm.addEventListener("submit",async event=>{event.preventDefault();const file=fileInput.files&&fileInput.files[0];if(!file){message.textContent="Choose a photo first.";return;}const button=document.getElementById("goalPhotoSubmit");button.disabled=true;button.textContent="Preparing photo…";message.textContent="";try{
+  const imageData=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error("Could not read this photo."));reader.readAsDataURL(file);});
+  const compressed=await new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>{const scale=Math.min(1,1400/Math.max(img.width,img.height));const canvas=document.createElement("canvas");canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);const ctx=canvas.getContext("2d");ctx.drawImage(img,0,0,canvas.width,canvas.height);resolve(canvas.toDataURL("image/jpeg",0.78));};img.onerror=()=>reject(new Error("This image could not be opened."));img.src=imageData;});
+  if(compressed.length>2_800_000)throw new Error("This photo is still too large. Please choose a smaller image.");
+  button.textContent="Uploading…";const response=await fetch("/api/member/goal-photos",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({imageData:compressed,caption:document.getElementById("goalPhotoCaption").value.trim(),photoDate:new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"})})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Could not upload your photo.");renderGoalPhotos(data.photos||await api("/api/member/goal-photos"));goalPhotoForm.reset();preview.innerHTML="";message.textContent="Your progress photo has been added to your private Goals Challenge gallery.";message.style.color="#167344";
+ }catch(error){message.textContent=error.message;message.style.color="#b42318";}finally{button.disabled=false;button.textContent="Upload my photo";}
+ });
+}
+
 function playMemberCheckinClick(){
  try{
   const AudioCtx=window.AudioContext||window.webkitAudioContext;
@@ -41,8 +60,8 @@ async function load(){
  try{
   const me=await api("/api/member-auth/me");
   if(me.member.mustChangePassword){document.getElementById("welcome").textContent="Welcome, "+me.member.name;document.getElementById("passwordModal").classList.remove("hidden");return;}
-  const [dash,payments,attendance,workouts,announcements,arrears]=await Promise.all([api("/api/member/dashboard"),api("/api/member/payments"),api("/api/member/attendance"),api("/api/member/workouts"),api("/api/member/announcements"),api("/api/member/arrears")]);
-  const m=dash.member;document.getElementById("welcome").textContent="Hello, "+m.name;
+  const [dash,payments,attendance,workouts,announcements,arrears,goalPhotos]=await Promise.all([api("/api/member/dashboard"),api("/api/member/payments"),api("/api/member/attendance"),api("/api/member/workouts"),api("/api/member/announcements"),api("/api/member/arrears"),api("/api/member/goal-photos")]);
+  renderGoalPhotos(goalPhotos);const m=dash.member;document.getElementById("welcome").textContent="Hello, "+m.name;
   document.getElementById("heroMemberId").textContent="MEMBER ID · "+m.memberId;
   document.getElementById("qrMemberName").textContent=m.name;
   document.getElementById("qrMemberNumber").textContent="Member ID: "+m.memberId;
