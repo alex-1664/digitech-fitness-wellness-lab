@@ -96,7 +96,7 @@
       return "Beginner tip: start gently with 5–10 minutes of easy walking, then 2 rounds of 8 chair squats, 8 wall push-ups and 10 standing marches per leg. Rest as needed and stop if you feel pain, dizziness or unusual breathlessness. Ask a coach to guide your form.";
     }
     if (/diet|food|nutrition|chakula|lishe|protein|meal plan|what should i eat/.test(q)) {
-      return "I can help you eat well on an ordinary budget—no expensive diet foods or supplements needed. Affordable options found in many Kenyan markets include beans, ndengu, eggs, omena, seasonal fish, milk or mala, sukuma wiki, cabbage, bananas, pawpaw, ugali, rice, potatoes and sweet potatoes.\n\nTo suggest meals that fit your life, tell me your main goal (weight loss, muscle gain, toning or maintenance), the foods you can easily get, and your approximate food budget. I can then suggest simple breakfast, lunch and supper ideas with affordable alternatives.";
+      return "Tutapanga lishe kwa vyakula vya kawaida vya nyumbani—si lazima ununue vyakula vya bei ghali au supplements. Tunaweza kutumia vyakula vinavyozoeleka Mbeere, Embu na Kikuyu kama githeri, mukimo, njahi, maharagwe, ndengu, ugali, viazi vitamu, nduma, mihogo, kunde, managu, terere, sukuma wiki, mayai, omena, maziwa au mala, kulingana na vinavyopatikana na unavyopenda.\n\nNiambie lengo lako (kupunguza mafuta, kuongeza misuli, kutonesha mwili au kudumisha uzito), vyakula unavyopata kwa urahisi na bajeti yako ya chakula. Nitakupangia milo rahisi ya asubuhi, mchana na jioni kwa vyakula hivyo vya kawaida.";
     }
     return "I can help with membership prices, registration, location and basic fitness questions. The AI connection is not active yet, so for other questions please contact our team on WhatsApp.";
   }
