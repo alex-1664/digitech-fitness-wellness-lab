@@ -795,6 +795,37 @@ app.post("/api/attendance/self-check-in", selfCheckinRateLimit, requireDatabase,
   } catch(error) { await client.query("ROLLBACK").catch(()=>{}); console.error("Member self check-in failed:",error.message); res.status(500).json({error:"Could not record attendance. Please ask the gym admin for help."}); } finally { client.release(); }
 });
 
+app.get("/api/attendance/summary", requireAdmin, requireDatabase, async (req,res) => {
+  const from=String(req.query.from||"").trim();
+  const to=String(req.query.to||"").trim();
+  const validDate=value=>/^\\d{4}-\\d{2}-\\d{2}$/.test(value);
+  if(!validDate(from)||!validDate(to)) return res.status(400).json({error:"Choose a valid start and end date."});
+  if(from>to) return res.status(400).json({error:"Start date cannot be after end date."});
+  try {
+    const [members,totals]=await Promise.all([
+      pool.query(`
+        SELECT m.name,a.member_id AS "memberId",COUNT(*)::int AS visits,
+          MIN(a.check_in) AS "firstCheckIn",MAX(a.check_in) AS "lastCheckIn"
+        FROM attendance a JOIN members m ON m.member_id=a.member_id
+        WHERE (a.check_in AT TIME ZONE 'Africa/Nairobi')::date >= $1::date
+          AND (a.check_in AT TIME ZONE 'Africa/Nairobi')::date <= $2::date
+        GROUP BY m.name,a.member_id
+        ORDER BY visits DESC,LOWER(m.name)
+      `,[from,to]),
+      pool.query(`
+        SELECT COUNT(*)::int AS visits,COUNT(DISTINCT a.member_id)::int AS people
+        FROM attendance a
+        WHERE (a.check_in AT TIME ZONE 'Africa/Nairobi')::date >= $1::date
+          AND (a.check_in AT TIME ZONE 'Africa/Nairobi')::date <= $2::date
+      `,[from,to])
+    ]);
+    res.json({from,to,totals:totals.rows[0],members:members.rows});
+  } catch(error) {
+    console.error("Attendance summary failed:",error.message);
+    res.status(500).json({error:"Could not generate the attendance summary."});
+  }
+});
+
 app.get("/api/attendance", requireAdmin, requireDatabase, async (req,res) => {
   try {
     const result=await pool.query(`SELECT a.id,a.member_id AS "memberId",m.name,a.check_in AS "checkIn",a.check_out AS "checkOut",a.check_in_method AS "checkInMethod" FROM attendance a JOIN members m ON m.member_id=a.member_id ORDER BY a.check_in DESC LIMIT 500`);
