@@ -798,7 +798,7 @@ app.post("/api/attendance/self-check-in", selfCheckinRateLimit, requireDatabase,
 app.get("/api/attendance/summary", requireAdmin, requireDatabase, async (req,res) => {
   const from=String(req.query.from||"").trim();
   const to=String(req.query.to||"").trim();
-  const validDate=value=>/^\\d{4}-\\d{2}-\\d{2}$/.test(value);
+  const validDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value);
   if(!validDate(from)||!validDate(to)) return res.status(400).json({error:"Choose a valid start and end date."});
   if(from>to) return res.status(400).json({error:"Start date cannot be after end date."});
   try {
