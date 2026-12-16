@@ -220,7 +220,7 @@ button.attendance-tab-btn.active{background:#f47721!important;color:#fff!importa
 <div class="attendance-metrics">
 <div class="card"><div class="metric-label">Checked in today</div><div class="metric" id="todayAttendance">0</div><div class="metric-note">All recorded arrivals today</div></div>
 <div class="card"><div class="metric-label">QR check-ins</div><div class="metric" id="todayQrAttendance">0</div><div class="metric-note">Members who checked in by QR</div></div>
-<div class="card"><div class="metric-label">Manual / earlier records</div><div class="metric" id="todayManualAttendance">0</div><div class="metric-note">Admin entries and pre-upgrade records</div></div>
+<div class="card"><div class="metric-label">Other check-ins</div><div class="metric" id="todayManualAttendance">0</div><div class="metric-note">Manual, member app and earlier records</div></div>
 </div>
 <div class="panel">
 <div class="attendance-list-head"><div><h2>People checked in today</h2><p class="sub">New QR check-ins appear here automatically while this page is open.</p></div><span class="badge active" id="attendanceLiveStatus">Live updates on</span></div>
@@ -324,7 +324,7 @@ button.attendance-tab-btn.active{background:#f47721!important;color:#fff!importa
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>\n<script src="js/receipt-artwork.js?v=1"></script>
-<script src="js/admin-dashboard.js?v=19"></script>
+<script src="js/admin-dashboard.js?v=20"></script>
 <script>(async()=>{try{const r=await fetch('/api/site-settings');const s=await r.json();if(s.logo){document.querySelectorAll('.brand-logo').forEach(img=>img.src=s.logo);}}catch(e){}})();</script>
 <script>
 (async()=>{try{const r=await fetch('/api/site-settings');const s=await r.json();if(s.logo){document.querySelectorAll('.brand-logo').forEach(img=>{img.src=s.logo;img.alt='Official DigiTech Fitness Lab logo';});}}catch(e){console.warn('Could not load DigiTech logo',e);}})();
