@@ -5,6 +5,7 @@ const { Pool } = require("pg");
 const OpenAI = require("openai");
 const { initializeFinanceShop, registerFinanceShopRoutes } = require("./financeShop");
 const { initializeMemberPortal, registerMemberPortalRoutes } = require("./memberPortal");
+const { initializeArrears, registerArrearsRoutes } = require("./arrears");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -155,6 +156,7 @@ async function initializeDatabase() {
 
   await pool.query("CREATE TABLE IF NOT EXISTS admin_credentials (username TEXT PRIMARY KEY, password_hash TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await initializeFinanceShop(pool);
+  await initializeArrears(pool);
   await initializeMemberPortal(pool);
   databaseReady = true;
 }
@@ -1000,6 +1002,7 @@ app.get("/api/inactive-members/sms-history", requireAdmin, requireDatabase, asyn
 });
 
 registerFinanceShopRoutes(app, pool, requireAdmin, requireDatabase);
+registerArrearsRoutes(app, pool, requireAdmin, requireDatabase);
 registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase);
 
 const chatRequests = new Map();
