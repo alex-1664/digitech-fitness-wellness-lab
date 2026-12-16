@@ -12,6 +12,26 @@ $("expenseBody").innerHTML=r.expenseEntries.map(x=>'<tr><td>'+safe(String(x.expe
 const rows=[["Daily membership",v.daily],["Weekly membership",v.weekly],["Monthly membership",v.monthly],["Registration fees",v.registration],["Other payments",v.other],["Gym shop sales",v.shop],["Total revenue",v.total],["Operating expenses",-r.expenseTotal],["Shop cost of goods sold (information only)",r.shop.cost],["Operating profit",r.profit],["Stock purchases (cash outflow)",r.stockPurchases],["Net cash movement",r.cashflow]];
 $("incomeBody").innerHTML=rows.map(x=>'<tr><td>'+safe(x[0])+'</td><td>'+money(x[1])+'</td></tr>').join("");
 }
+let arrearsMembers=[];
+async function loadArrearsMembers(){
+ const members=await api("/api/finance/arrears/members");arrearsMembers=members;
+ renderArrearsMembers();
+}
+function renderArrearsMembers(){
+ const q=$("arrearsMemberSearch").value.trim().toLowerCase();
+ const filtered=arrearsMembers.filter(m=>(m.name+" "+m.memberId).toLowerCase().includes(q));
+ $("arrearsMemberList").innerHTML=filtered.map(m=>'<label class="arrears-member-option"><input type="checkbox" class="arrears-member-check" value="'+safe(m.memberId)+'"><span>'+safe(m.name)+' · '+safe(m.memberId)+'</span></label>').join("")||'<span class="muted">No matching members.</span>';
+}
+async function loadOutstandingArrears(){
+ const rows=await api("/api/finance/arrears");
+ $("arrearsPaidBody").innerHTML=rows.map(x=>'<tr><td><input class="arrears-paid-check" type="checkbox" value="'+x.id+'"></td><td>'+safe(x.memberName)+'<br><small>'+safe(x.memberId)+'</small></td><td>'+safe(x.arrearsMonth)+'</td><td>'+safe(x.arrearsDate)+'</td><td>'+money(x.amount)+'</td><td>'+money(x.paidAmount)+'</td><td>'+money(x.balance)+'</td><td><input class="arrears-amount-input" type="number" min="0.01" max="'+Number(x.balance)+'" step="0.01" value="'+Number(x.balance).toFixed(2)+'" data-arrears-id="'+x.id+'"></td></tr>').join("")||'<tr><td colspan="8">No outstanding arrears. All balances are clear.</td></tr>';
+}
+$("craftArrearsBtn").addEventListener("click",async()=>{$("craftArrearsSection").hidden=false;$("arrearsPaidSection").hidden=true;try{await loadArrearsMembers();}catch(e){toast(e.message);}});
+$("arrearsPaidBtn").addEventListener("click",async()=>{$("craftArrearsSection").hidden=true;$("arrearsPaidSection").hidden=false;try{await loadOutstandingArrears();}catch(e){toast(e.message);}});
+$("arrearsMemberSearch").addEventListener("input",renderArrearsMembers);
+$("arrearsDate").value=localDate();$("arrearsPaidDate").value=localDate();$("arrearsMonth").value=localDate().slice(0,7);
+$("craftArrearsForm").addEventListener("submit",async e=>{e.preventDefault();const memberIds=[...document.querySelectorAll(".arrears-member-check:checked")].map(x=>x.value);if(!memberIds.length){toast("Select at least one member.");return;}try{const r=await api("/api/finance/arrears",{method:"POST",body:JSON.stringify({memberIds,date:$("arrearsDate").value,month:$("arrearsMonth").value,amount:$("arrearsAmount").value})});toast(r.message);e.target.reset();$("arrearsDate").value=localDate();$("arrearsMonth").value=localDate().slice(0,7);await loadOutstandingArrears();}catch(err){toast(err.message);}});
+$("submitArrearsPaid").addEventListener("click",async()=>{const selected=[...document.querySelectorAll(".arrears-paid-check:checked")];if(!selected.length){toast("Select at least one arrears record.");return;}const items=selected.map(c=>({id:Number(c.value),amountPaid:document.querySelector('[data-arrears-id="'+c.value+'"]').value}));try{const r=await api("/api/finance/arrears/payments",{method:"POST",body:JSON.stringify({items,paidDate:$("arrearsPaidDate").value,method:$("arrearsPaidMethod").value,reference:$("arrearsPaidReference").value})});toast(r.message+" Total: "+money(r.total));await loadOutstandingArrears();await load();}catch(e){toast(e.message);}});
 async function load(){const month=$("month").value;try{const r=await api("/api/finance/report?month="+encodeURIComponent(month));render(r);}catch(e){toast(e.message);}}
 $("month").value=localDate().slice(0,7);$("expenseDate").value=localDate();$("refresh").addEventListener("click",load);$("month").addEventListener("change",load);
 $("expenseForm").addEventListener("submit",async e=>{e.preventDefault();try{const payload={category:$("category").value,amount:$("amount").value,description:$("description").value,expenseDate:$("expenseDate").value,paymentMethod:$("paymentMethod").value,reference:$("reference").value};await api("/api/finance/expenses",{method:"POST",body:JSON.stringify(payload)});e.target.reset();$("expenseDate").value=localDate();toast("Expense saved successfully.");await load();}catch(err){toast(err.message);}});
