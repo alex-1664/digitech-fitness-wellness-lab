@@ -87,6 +87,16 @@ async function initializeMemberPortal(pool) {
     )
   `);
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS member_goal_photos (
+      id BIGSERIAL PRIMARY KEY,
+      member_id TEXT NOT NULL REFERENCES members(member_id) ON DELETE CASCADE,
+      image_data TEXT NOT NULL,
+      caption TEXT NOT NULL DEFAULT '',
+      photo_date DATE NOT NULL DEFAULT CURRENT_DATE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS member_auth_challenges (
       member_id TEXT NOT NULL REFERENCES member_accounts(member_id) ON DELETE CASCADE,
       purpose TEXT NOT NULL,
@@ -333,6 +343,37 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
       const saved=await pool.query("UPDATE members SET weight=$2,weights=COALESCE(weights,'[]'::jsonb)||jsonb_build_array(jsonb_build_object('date',$3::text,'weight',$2::numeric)),updated_at=NOW() WHERE member_id=$1 RETURNING weight,weights",[id,weight,date]);
       res.json({ok:true,weight:Number(saved.rows[0].weight),weights:saved.rows[0].weights,message:"Your weight entry has been saved."});
     }catch(error){console.error("Member self weight update failed:",error.message);res.status(500).json({error:"Could not save your weight entry."});}
+  });
+
+  app.get("/api/member/goal-photos", requireDatabase, requireMember, async (req,res)=>{
+    try {
+      const result=await pool.query("SELECT id,image_data AS \"imageData\",caption,photo_date AS \"photoDate\",created_at AS \"createdAt\" FROM member_goal_photos WHERE member_id=$1 ORDER BY photo_date DESC,created_at DESC LIMIT 60",[req.memberAccount.member_id]);
+      res.json(result.rows);
+    } catch(error){console.error("Member goal photos load failed:",error.message);res.status(500).json({error:"Could not load your challenge photos."});}
+  });
+
+  app.post("/api/member/goal-photos", requireDatabase, requireMember, async (req,res)=>{
+    const imageData=String(req.body.imageData||"");
+    const caption=String(req.body.caption||"").trim().slice(0,300);
+    const photoDate=String(req.body.photoDate||"");
+    if(!/^data:image\\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(imageData))return res.status(400).json({error:"Please upload a valid JPG photo."});
+    if(imageData.length>2_800_000)return res.status(413).json({error:"Photo is too large. Please choose a smaller image."});
+    if(photoDate&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(photoDate))return res.status(400).json({error:"Choose a valid photo date."});
+    try{
+      const result=await pool.query("INSERT INTO member_goal_photos(member_id,image_data,caption,photo_date) VALUES($1,$2,$3,COALESCE(NULLIF($4,'')::date,CURRENT_DATE)) RETURNING id,image_data AS \"imageData\",caption,photo_date AS \"photoDate\",created_at AS \"createdAt\"",[req.memberAccount.member_id,imageData,caption,photoDate]);
+      res.status(201).json({ok:true,message:"Your progress photo has been saved privately.",photo:result.rows[0]});
+    }catch(error){console.error("Member goal photo upload failed:",error.message);res.status(500).json({error:"Could not save your photo. Please try again."});}
+  });
+
+  app.delete("/api/member/goal-photos/:id", requireDatabase, requireMember, async (req,res)=>{
+    const id=Number(req.params.id);
+    if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:"Invalid photo."});
+    try{
+      const result=await pool.query("DELETE FROM member_goal_photos WHERE id=$1 AND member_id=$2 RETURNING id",[id,req.memberAccount.member_id]);
+      if(!result.rowCount)return res.status(404).json({error:"Photo not found in your account."});
+      const photos=await pool.query("SELECT id,image_data AS \"imageData\",caption,photo_date AS \"photoDate\",created_at AS \"createdAt\" FROM member_goal_photos WHERE member_id=$1 ORDER BY photo_date DESC,created_at DESC LIMIT 60",[req.memberAccount.member_id]);
+      res.json({ok:true,photos:photos.rows});
+    }catch(error){console.error("Member goal photo delete failed:",error.message);res.status(500).json({error:"Could not delete this photo."});}
   });
 
   app.get("/api/member/arrears", requireDatabase, requireMember, async (req,res)=>{
