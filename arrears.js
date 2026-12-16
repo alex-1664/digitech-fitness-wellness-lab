@@ -74,7 +74,7 @@ function registerArrearsRoutes(app,pool,requireAdmin,requireDatabase) {
       for(const item of items) {
         const id=Number(item.id),paid=validAmount(item.amountPaid);
         if(!Number.isInteger(id)||id<=0||!paid)throw new Error("Enter a valid amount paid for every selected arrears record.");
-        const row=await client.query("UPDATE member_arrears SET paid_amount=paid_amount+$2,updated_at=NOW() WHERE id=$1 AND paid_amount+$2<=amount RETURNING member_id,arrears_month",[id,paid]));
+        const row=await client.query("UPDATE member_arrears SET paid_amount=paid_amount+$2,updated_at=NOW() WHERE id=$1 AND paid_amount+$2<=amount RETURNING member_id,arrears_month",[id,paid]);
         if(!row.rowCount)throw new Error("A selected amount exceeds the outstanding balance, or the arrears record no longer exists. Refresh and try again.");
         await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference,description,receipt_paid_at) VALUES($1,$2,'other',$3,$4,$5,$6::date)",
           [row.rows[0].member_id,paid,method,reference,"Arrears payment · "+row.rows[0].arrears_month,date]);
