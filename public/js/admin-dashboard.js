@@ -252,7 +252,8 @@
     const button=$("sendInactiveSelected");if(button)button.disabled=true;
     try{
       const result=await api("/api/inactive-members/send",{method:"POST",body:JSON.stringify({memberIds:ids,message})});
-      toast("EgoSMS: "+result.submitted+" submitted, "+result.failed+" failed, "+result.skipped+" skipped.");
+      const firstFailure=(result.results||[]).find(row=>row.status==="failed");
+      toast("EgoSMS: "+result.submitted+" submitted, "+result.failed+" failed, "+result.skipped+" skipped."+(firstFailure?" First error: "+firstFailure.message:""));
       await loadInactiveMembers();
     }catch(error){toast(error.message);}
     finally{if(button)button.disabled=false;}
@@ -274,7 +275,7 @@
   }
   async function loadInactiveSmsHistory(){
     const rows=await api("/api/inactive-members/sms-history");
-    $("inactiveSmsHistoryBody").innerHTML=rows.map(row=>'<tr><td>'+dateOnly(row.sentAt)+'</td><td>'+safe(row.name)+'<br><small>'+safe(row.memberId)+'</small></td><td>'+safe(row.phone)+'</td><td><span class="badge '+(row.status==="failed"||row.status==="undelivered"?"expired":row.status==="submitted"?"warn":"")+'">'+safe(row.status)+'</span></td><td>'+dateOnly(row.deliveryStatusAt)+'</td><td>'+safe(row.providerReference||"—")+'</td></tr>').join("")||'<tr><td colspan="6" class="empty">No reactivation SMS history yet.</td></tr>';
+    $("inactiveSmsHistoryBody").innerHTML=rows.map(row=>'<tr><td>'+dateOnly(row.sentAt)+'</td><td>'+safe(row.name)+'<br><small>'+safe(row.memberId)+'</small></td><td>'+safe(row.phone)+'</td><td><span class="badge '+(row.status==="failed"||row.status==="undelivered"?"expired":row.status==="submitted"?"warn":"")+'">'+safe(row.status)+'</span><br><small title="'+safe(row.providerResponse||"")+'">'+(row.status==="failed"||row.status==="undelivered"?"View provider response":"")+'</small></td><td>'+dateOnly(row.deliveryStatusAt)+'</td><td>'+safe(row.providerReference||"—")+'</td></tr>').join("")||'<tr><td colspan="6" class="empty">No reactivation SMS history yet.</td></tr>';
     $("inactiveSmsHistory").classList.remove("hidden");
   }
 
