@@ -37,7 +37,7 @@
   $("todayLabel").textContent = today.toLocaleDateString("en-KE",{weekday:"long",year:"numeric",month:"long",day:"numeric"});
 
   function showAttendanceTab(tab){
-    const tabs=["today","qr","manual","checklist","weekly","inactive","history"];
+    const tabs=["today","qr","manual","checklist","weekly","inactive","history","summary"];
     const selected=tabs.includes(tab)?tab:"today";
     document.querySelectorAll(".attendance-tab-panel").forEach(panel=>panel.classList.toggle("active",panel.id==="attendance-tab-"+selected));
     document.querySelectorAll("[data-attendance-tab]").forEach(button=>{
@@ -48,6 +48,7 @@
     if(selected==="today") refreshAttendanceOnly().catch(err=>toast(err.message));
     if(selected==="weekly") loadWeeklyAttendance().catch(err=>toast(err.message));
     if(selected==="inactive") loadInactiveMembers().catch(err=>toast(err.message));
+    if(selected==="summary") loadAttendanceSummary().catch(err=>toast(err.message));
   }
   document.querySelectorAll("[data-attendance-tab]").forEach(button=>button.addEventListener("click",()=>showAttendanceTab(button.dataset.attendanceTab)));
 
@@ -55,6 +56,30 @@
     attendance=await api("/api/attendance");
     renderAttendance();
   }
+
+  let attendanceSummaryExportRows=[];
+  function todayNairobiDate(){return new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});}
+  async function loadAttendanceSummary(){
+    const from=$("attendanceSummaryFrom"),to=$("attendanceSummaryTo");
+    const today=todayNairobiDate();
+    if(!from.value) from.value=today;
+    if(!to.value) to.value=today;
+    if(from.value>to.value) throw new Error("From date cannot be after the To date.");
+    const data=await api("/api/attendance/summary?from="+encodeURIComponent(from.value)+"&to="+encodeURIComponent(to.value));
+    $("summaryPeople").textContent=Number(data.totals.people||0).toLocaleString("en-KE");
+    $("summaryVisits").textContent=Number(data.totals.visits||0).toLocaleString("en-KE");
+    const days=Math.max(1,Math.round((Date.parse(to.value+"T00:00:00Z")-Date.parse(from.value+"T00:00:00Z"))/86400000)+1);
+    $("summaryDays").textContent=days.toLocaleString("en-KE");
+    $("attendanceSummaryRange").textContent="Period: "+from.value+" to "+to.value+" · All attendance records in this date range.";
+    attendanceSummaryExportRows=data.members||[];
+    $("attendanceSummaryBody").innerHTML=attendanceSummaryExportRows.map(row=>'<tr><td><b>'+safe(row.name)+'</b></td><td>'+safe(row.memberId)+'</td><td><b>'+Number(row.visits||0)+'</b></td><td>'+new Date(row.firstCheckIn).toLocaleString("en-KE",{timeZone:"Africa/Nairobi"})+'</td><td>'+new Date(row.lastCheckIn).toLocaleString("en-KE",{timeZone:"Africa/Nairobi"})+'</td></tr>').join("")||'<tr><td colspan="5" class="empty">No members attended during this period.</td></tr>';
+  }
+  $("runAttendanceSummary").addEventListener("click",()=>loadAttendanceSummary().catch(err=>toast(err.message)));
+  $("attendanceSummaryToday").addEventListener("click",()=>{const today=todayNairobiDate();$("attendanceSummaryFrom").value=today;$("attendanceSummaryTo").value=today;loadAttendanceSummary().catch(err=>toast(err.message));});
+  $("exportAttendanceSummary").addEventListener("click",()=>{
+    const from=$("attendanceSummaryFrom").value||todayNairobiDate(),to=$("attendanceSummaryTo").value||todayNairobiDate();
+    downloadCSV("digitech-attendance-summary-"+from+"-to-"+to+".csv",[["Member full name","Member ID","Total visits","First check-in","Last check-in"],...attendanceSummaryExportRows.map(row=>[row.name,row.memberId,row.visits,row.firstCheckIn,row.lastCheckIn])]);
+  });
 
   function showPage(page){
     document.querySelectorAll(".section").forEach(el=>el.classList.toggle("active",el.id==="page-"+page));
