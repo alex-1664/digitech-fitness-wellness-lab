@@ -95,8 +95,8 @@
     if (/workout|exercise|beginner|mazoezi|training/.test(q)) {
       return "Beginner tip: start gently with 5–10 minutes of easy walking, then 2 rounds of 8 chair squats, 8 wall push-ups and 10 standing marches per leg. Rest as needed and stop if you feel pain, dizziness or unusual breathlessness. Ask a coach to guide your form.";
     }
-    if (/diet|food|nutrition|chakula|lishe|protein/.test(q)) {
-      return "For balanced fitness nutrition, include a protein source (eggs, beans, fish or milk), vegetables or fruit, and a suitable portion of whole grains or other carbohydrates. Drink water regularly. Your needs depend on your goals and health.";
+    if (/diet|food|nutrition|chakula|lishe|protein|meal plan|what should i eat/.test(q)) {
+      return "I can help you eat well on an ordinary budget—no expensive diet foods or supplements needed. Affordable options found in many Kenyan markets include beans, ndengu, eggs, omena, seasonal fish, milk or mala, sukuma wiki, cabbage, bananas, pawpaw, ugali, rice, potatoes and sweet potatoes.\n\nTo suggest meals that fit your life, tell me your main goal (weight loss, muscle gain, toning or maintenance), the foods you can easily get, and your approximate food budget. I can then suggest simple breakfast, lunch and supper ideas with affordable alternatives.";
     }
     return "I can help with membership prices, registration, location and basic fitness questions. The AI connection is not active yet, so for other questions please contact our team on WhatsApp.";
   }
