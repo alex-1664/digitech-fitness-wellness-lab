@@ -335,6 +335,13 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
     }catch(error){console.error("Member self weight update failed:",error.message);res.status(500).json({error:"Could not save your weight entry."});}
   });
 
+  app.get("/api/member/arrears", requireDatabase, requireMember, async (req,res)=>{
+    try {
+      const result=await pool.query(`SELECT id,arrears_date AS "arrearsDate",arrears_month AS "arrearsMonth",amount,paid_amount AS "paidAmount",(amount-paid_amount)::numeric(12,2) AS balance FROM member_arrears WHERE member_id=$1 AND paid_amount<amount ORDER BY arrears_month DESC`,[req.memberAccount.member_id]);
+      res.json(result.rows);
+    } catch(error) { console.error("Member arrears failed:",error.message);res.status(500).json({error:"Could not load your outstanding months."}); }
+  });
+
   app.get("/api/member/payments", requireDatabase, requireMember, async (req, res) => {
     try {
       const result = await pool.query("SELECT id,amount,payment_type AS \"paymentType\",method,reference,paid_at AS \"paidAt\",subscription_month AS \"subscriptionMonth\",registration_month AS \"registrationMonth\",period_start_date AS \"periodStartDate\",period_end_date AS \"periodEndDate\" FROM payments WHERE member_id=$1 ORDER BY paid_at DESC LIMIT 100", [req.memberAccount.member_id]);
