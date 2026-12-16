@@ -215,6 +215,7 @@ button.attendance-tab-btn.active{background:#f47721!important;color:#fff!importa
 <button class="attendance-tab-btn" type="button" data-attendance-tab="weekly">▤ Weekly Report</button>
 <button class="attendance-tab-btn" type="button" data-attendance-tab="inactive">♡ Inactive Members</button>
 <button class="attendance-tab-btn" type="button" data-attendance-tab="history">▣ Attendance History</button>
+<button class="attendance-tab-btn" type="button" data-attendance-tab="summary">▤ Attendance Summary</button>
 </nav>
 <div class="attendance-tab-panel active" id="attendance-tab-today">
 <div class="attendance-metrics">
@@ -268,6 +269,12 @@ button.attendance-tab-btn.active{background:#f47721!important;color:#fff!importa
 <div class="table-wrap"><table><thead><tr><th><input type="checkbox" id="selectAllInactive" aria-label="Select all eligible members"></th><th>Member</th><th>Phone</th><th>Last attendance</th><th>Days away</th><th>Last SMS</th><th>Action</th></tr></thead><tbody id="inactiveMembersBody"><tr><td colspan="7" class="empty">Open this section to load inactive members.</td></tr></tbody></table></div>
 <div id="inactiveSmsHistory" class="hidden" style="margin-top:18px"><h3>Reactivation SMS history</h3><div class="table-wrap"><table><thead><tr><th>Date sent</th><th>Member</th><th>Phone</th><th>Status</th><th>Delivery report date</th><th>Provider reference</th></tr></thead><tbody id="inactiveSmsHistoryBody"></tbody></table></div></div>
 </div>
+</div>
+<div class="attendance-tab-panel" id="attendance-tab-summary">
+<div class="panel"><div class="attendance-list-head"><div><h2>Attendance summary · All members</h2><p class="sub">See everyone who attended in the selected period, with their total visits and latest arrival.</p></div><button class="secondary" id="exportAttendanceSummary" type="button">Export summary CSV</button></div>
+<div class="toolbar" style="align-items:end;gap:12px;flex-wrap:wrap"><div class="field"><label for="attendanceSummaryFrom">From date</label><input type="date" id="attendanceSummaryFrom"></div><div class="field"><label for="attendanceSummaryTo">To date</label><input type="date" id="attendanceSummaryTo"></div><button class="primary" id="runAttendanceSummary" type="button">View summary</button><button class="secondary" id="attendanceSummaryToday" type="button">Today</button></div>
+<div class="attendance-metrics"><div class="card"><div class="metric-label">People attended</div><div class="metric" id="summaryPeople">0</div></div><div class="card"><div class="metric-label">Total visits</div><div class="metric" id="summaryVisits">0</div></div><div class="card"><div class="metric-label">Days in period</div><div class="metric" id="summaryDays">1</div></div></div>
+<p class="sub" id="attendanceSummaryRange">Showing today\u2019s attendance.</p><div class="table-wrap"><table><thead><tr><th>Member full name</th><th>Member ID</th><th>Visits</th><th>First check-in</th><th>Last check-in</th></tr></thead><tbody id="attendanceSummaryBody"><tr><td colspan="5" class="empty">Choose dates and view summary.</td></tr></tbody></table></div></div>
 </div>
 <div class="attendance-tab-panel" id="attendance-tab-history">
 <div class="panel"><div class="attendance-list-head"><div><h2>Attendance history</h2><p class="sub">Review previous member arrivals and check-outs.</p></div><button class="secondary" id="exportAttendance" type="button">Export attendance CSV</button></div>
