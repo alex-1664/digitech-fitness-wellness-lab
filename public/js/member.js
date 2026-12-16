@@ -61,7 +61,7 @@ async function load(){
   const me=await api("/api/member-auth/me");
   if(me.member.mustChangePassword){document.getElementById("welcome").textContent="Welcome, "+me.member.name;document.getElementById("passwordModal").classList.remove("hidden");return;}
   const [dash,payments,attendance,workouts,announcements,arrears,goalPhotos]=await Promise.all([api("/api/member/dashboard"),api("/api/member/payments"),api("/api/member/attendance"),api("/api/member/workouts"),api("/api/member/announcements"),api("/api/member/arrears"),api("/api/member/goal-photos")]);
-  renderGoalPhotos(goalPhotos);const m=dash.member;document.getElementById("welcome").textContent="Hello, "+m.name;
+  renderGoalPhotos(goalPhotos);const m=dash.member;document.getElementById("welcome").textContent=m.name;
   document.getElementById("heroMemberId").textContent="MEMBER ID · "+m.memberId;
   document.getElementById("qrMemberName").textContent=m.name;
   document.getElementById("qrMemberNumber").textContent="Member ID: "+m.memberId;
