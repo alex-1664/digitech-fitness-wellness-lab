@@ -970,6 +970,23 @@ app.post("/api/inactive-members/send", requireAdmin, requireDatabase, async (req
   });
 });
 
+app.post("/api/egosms/test", requireAdmin, async (req, res) => {
+  const phone = String(req.body.phone || "").trim();
+  if (!phone) return res.status(400).json({ error: "Enter your own mobile number to receive the test SMS." });
+  if (!process.env.EGOSMS_API_USERNAME || !process.env.EGOSMS_API_PASSWORD || !process.env.EGOSMS_SENDER_ID) {
+    return res.status(503).json({ error: "EgoSMS is not fully configured in Render. Check EGOSMS_API_USERNAME, EGOSMS_API_PASSWORD and EGOSMS_SENDER_ID." });
+  }
+  try {
+    const message = "DigiTech Fitness & Wellness Lab SMS test. Your SMS integration is working.";
+    const result = await sendEgoSms(phone, message);
+    console.log("EgoSMS test accepted", { reference: result.reference || "not supplied" });
+    res.json({ ok: true, message: "EgoSMS accepted the test message. Delivery may take a short time.", reference: result.reference || null });
+  } catch (error) {
+    console.error("EgoSMS test failed:", error.message);
+    res.status(502).json({ error: String(error.message || "EgoSMS test failed.").slice(0, 220) });
+  }
+});
+
 app.post("/api/egosms/transaction-status", async (req, res) => {
   const code = String(req.body.MsgFollowUpUniqueCode || "").trim();
   const status = String(req.body.Status || "").trim();
