@@ -2,6 +2,41 @@ const money=n=>"KSh "+Number(n||0).toLocaleString("en-KE",{maximumFractionDigits
 const date=v=>v?new Date(v).toLocaleDateString("en-KE",{day:"2-digit",month:"short",year:"numeric"}):"Not set";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function api(url){const r=await fetch(url);const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"Could not load information.");return d;}
+function playMemberCheckinClick(){
+ try{
+  const AudioCtx=window.AudioContext||window.webkitAudioContext;
+  if(!AudioCtx)return;
+  const ctx=new AudioCtx(),osc=ctx.createOscillator(),gain=ctx.createGain();
+  osc.type="square";osc.frequency.setValueAtTime(1150,ctx.currentTime);
+  gain.gain.setValueAtTime(0.0001,ctx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.10,ctx.currentTime+0.004);
+  gain.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+0.055);
+  osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+0.06);
+  osc.onended=()=>ctx.close().catch(()=>{});
+ }catch(_e){}
+}
+document.getElementById("memberCheckinBtn").addEventListener("click",async()=>{
+ const button=document.getElementById("memberCheckinBtn");
+ const message=document.getElementById("memberCheckinStatus");
+ button.disabled=true;button.textContent="Checking in…";
+ message.textContent="Submitting your attendance securely…";message.style.color="#667085";
+ try{
+  const response=await fetch("/api/member/attendance/check-in",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:"{}"});
+  const data=await response.json().catch(()=>({}));
+  if(response.status===401){location.replace("/member-login.html");return;}
+  if(response.status===409&&data.duplicate){
+   button.textContent="✓ Checked in today";message.textContent=data.message||"You have already checked in today.";message.style.color="#167344";return;
+  }
+  if(!response.ok)throw new Error(data.error||"Could not record your attendance.");
+  button.textContent="✓ Checked in today";message.textContent=data.message||"Attendance recorded successfully.";message.style.color="#167344";
+  playMemberCheckinClick();
+  if(navigator.vibrate)navigator.vibrate(80);
+  await load();
+ }catch(error){
+  button.disabled=false;button.textContent="✓ Check in now";message.textContent=error.message;message.style.color="#b42318";
+ }
+});
+
 async function load(){
  try{
   const me=await api("/api/member-auth/me");
@@ -19,6 +54,20 @@ async function load(){
   document.getElementById("memberWeightDate").value=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});
   document.getElementById("plan").textContent=m.plan||"—";document.getElementById("expiry").textContent=date(m.expiresOn);
   document.getElementById("visits").textContent=dash.attendance.total;
+  const todayKey=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});
+  const todayCheckin=attendance.find(a=>a.checkIn&&new Date(a.checkIn).toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"})===todayKey);
+  const checkinButton=document.getElementById("memberCheckinBtn");
+  const checkinStatus=document.getElementById("memberCheckinStatus");
+  if(todayCheckin){
+   const time=new Date(todayCheckin.checkIn).toLocaleTimeString("en-KE",{timeZone:"Africa/Nairobi",hour:"2-digit",minute:"2-digit"});
+   checkinButton.disabled=true;checkinButton.textContent="✓ Checked in today";
+   checkinStatus.textContent="Your attendance was recorded today at "+time+".";
+   checkinStatus.style.color="#167344";
+  }else{
+   checkinButton.disabled=false;checkinButton.textContent="✓ Check in now";
+   checkinStatus.textContent="You have not checked in today yet.";
+   checkinStatus.style.color="#667085";
+  }
   const expiryDate=m.expiresOn?new Date(m.expiresOn+"T23:59:59"):null;
   const isPaid=!!expiryDate && expiryDate>=new Date();
   const paymentCard=document.getElementById("paid").closest(".card");
