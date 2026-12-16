@@ -337,7 +337,7 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
   app.post("/api/member/weight", requireDatabase, requireMember, async (req, res) => {
     const weight=Number(req.body.weight), date=String(req.body.date||new Date().toISOString().slice(0,10));
     if(!Number.isFinite(weight)||weight<20||weight>350)return res.status(400).json({error:"Enter a valid weight between 20 and 350 kg."});
-    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date))return res.status(400).json({error:"Choose a valid date."});
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return res.status(400).json({error:"Choose a valid date."});
     try{
       const id=req.memberAccount.member_id;
       const saved=await pool.query("UPDATE members SET weight=$2,weights=COALESCE(weights,'[]'::jsonb)||jsonb_build_array(jsonb_build_object('date',$3::text,'weight',$2::numeric)),updated_at=NOW() WHERE member_id=$1 RETURNING weight,weights",[id,weight,date]);
@@ -356,7 +356,7 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
     const imageData=String(req.body.imageData||"");
     const caption=String(req.body.caption||"").trim().slice(0,300);
     const photoDate=String(req.body.photoDate||"");
-    if(!/^data:image\\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(imageData))return res.status(400).json({error:"Please upload a valid JPG photo."});
+    if(!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(imageData))return res.status(400).json({error:"Please upload a valid JPG photo."});
     if(imageData.length>2_800_000)return res.status(413).json({error:"Photo is too large. Please choose a smaller image."});
     if(photoDate&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(photoDate))return res.status(400).json({error:"Choose a valid photo date."});
     try{
