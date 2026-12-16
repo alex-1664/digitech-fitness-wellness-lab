@@ -18,6 +18,8 @@ async function initializeArrears(pool) {
       UNIQUE(member_id, arrears_month)
     )
   `);
+  await pool.query("ALTER TABLE member_arrears ADD COLUMN IF NOT EXISTS arrears_from_date DATE");
+  await pool.query("ALTER TABLE member_arrears ADD COLUMN IF NOT EXISTS arrears_to_date DATE");
   await pool.query("CREATE INDEX IF NOT EXISTS member_arrears_member_idx ON member_arrears(member_id,arrears_month)");
 }
 
@@ -31,7 +33,7 @@ function registerArrearsRoutes(app,pool,requireAdmin,requireDatabase) {
 
   app.get("/api/finance/arrears",requireAdmin,requireDatabase,async(req,res)=>{
     try {
-      const r=await pool.query(`SELECT a.id,a.member_id AS "memberId",m.name AS "memberName",a.arrears_date::text AS "arrearsDate",
+      const r=await pool.query(`SELECT a.id,a.member_id AS "memberId",m.name AS "memberName",a.arrears_date::text AS "arrearsDate",COALESCE(a.arrears_from_date,a.arrears_date)::text AS "fromDate",COALESCE(a.arrears_to_date,a.arrears_date)::text AS "toDate",
         a.arrears_month AS "arrearsMonth",a.amount,a.paid_amount AS "paidAmount",
         (a.amount-a.paid_amount)::numeric(12,2) AS balance
         FROM member_arrears a JOIN members m ON m.member_id=a.member_id
@@ -43,10 +45,11 @@ function registerArrearsRoutes(app,pool,requireAdmin,requireDatabase) {
   app.post("/api/finance/arrears",requireAdmin,requireDatabase,async(req,res)=>{
     const memberIds=Array.isArray(req.body.memberIds)?[...new Set(req.body.memberIds.map(x=>String(x||"").trim()).filter(Boolean))]:[];
     const month=String(req.body.month||"");
-    const date=String(req.body.date||"");
+    const fromDate=String(req.body.fromDate||"");
+    const toDate=String(req.body.toDate||"");
     const amount=validAmount(req.body.amount);
-    if(!memberIds.length||memberIds.length>500||!validMonth(month)||!validDate(date)||!amount)
-      return res.status(400).json({error:"Select members and enter a valid arrears date, month and amount."});
+    if(!memberIds.length||memberIds.length>500||!validMonth(month)||!validDate(fromDate)||!validDate(toDate)||fromDate>toDate||!amount)
+      return res.status(400).json({error:"Select members and enter a valid month, From date, To date and amount. The To date must not be earlier than the From date."});
     const client=await pool.connect();
     try {
       await client.query("BEGIN");
@@ -54,7 +57,7 @@ function registerArrearsRoutes(app,pool,requireAdmin,requireDatabase) {
       if(existing.rowCount) { await client.query("ROLLBACK");return res.status(409).json({error:"Arrears already exist for "+existing.rows.map(x=>x.member_id).join(", ")+" in "+month+". Update the existing record instead of duplicating it."}); }
       const valid=await client.query("SELECT member_id FROM members WHERE member_id=ANY($1::text[])",[memberIds]);
       if(valid.rowCount!==memberIds.length) { await client.query("ROLLBACK");return res.status(400).json({error:"One or more selected members could not be found."}); }
-      for(const id of memberIds) await client.query("INSERT INTO member_arrears(member_id,arrears_date,arrears_month,amount) VALUES($1,$2::date,$3,$4)",[id,date,month,amount]);
+      for(const id of memberIds) await client.query("INSERT INTO member_arrears(member_id,arrears_date,arrears_month,amount,arrears_from_date,arrears_to_date) VALUES($1,$2::date,$3,$4,$2::date,$5::date)",[id,fromDate,month,amount,toDate]);
       await client.query("COMMIT");
       res.status(201).json({ok:true,created:memberIds.length,message:"Arrears saved for "+memberIds.length+" member(s)."});
     } catch(e) { await client.query("ROLLBACK").catch(()=>{});console.error("Arrears creation failed:",e.message);res.status(500).json({error:"Could not save arrears."}); }
