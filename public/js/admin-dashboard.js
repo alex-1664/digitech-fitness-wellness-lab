@@ -269,7 +269,7 @@
       .sort((a,b)=>new Date(b.checkIn)-new Date(a.checkIn));
     const present=new Set(todayRows.map(a=>a.memberId));
     const isQr=a=>["qr_card","member_qr"].includes(String(a.checkInMethod||""));
-    const methodLabel=a=>a.checkInMethod==="qr_card"?"QR member card":a.checkInMethod==="member_qr"?"Permanent QR":a.checkInMethod==="manual"?"Manual":a.checkInMethod==="bulk"?"Bulk manual":"Earlier record";
+    const methodLabel=a=>a.checkInMethod==="qr_card"?"QR member card":a.checkInMethod==="member_qr"?"Permanent QR":a.checkInMethod==="member_portal"?"Member app":a.checkInMethod==="manual"?"Manual":a.checkInMethod==="bulk"?"Bulk manual":"Earlier record";
     const timeLabel=value=>new Date(value).toLocaleTimeString("en-KE",{timeZone:"Africa/Nairobi",hour:"2-digit",minute:"2-digit"});
     const qrRows=todayRows.filter(isQr);
     $("todayAttendance").textContent=todayRows.length;
