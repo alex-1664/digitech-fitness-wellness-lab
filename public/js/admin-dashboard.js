@@ -316,7 +316,8 @@
     doc.addImage(window.DIGITECH_RECEIPT_ARTWORK,"JPEG",0,0,W,H);
     // Lightly wash out only the illustration area so descriptions remain easy to read.
     try{
-      doc.setGState(new doc.GState({opacity:0.48}));
+      doc.setGState(new doc.GState({opacity:0.78}));
+      // Fade the complete workout collage, including the lower spinning-bike area.
       doc.setFillColor(255,255,255);doc.rect(7.5,70.7,92.0,32.3,"F");
       doc.setGState(new doc.GState({opacity:1}));
     }catch(e){}
@@ -333,7 +334,7 @@
     const customerName=String(p.receiptName||p.name||"—").trim();
     let nameSize=9.0;doc.setFont("helvetica","italic");
     while(nameSize>5.2){doc.setFontSize(nameSize);if(doc.getTextWidth(customerName)<=70)break;nameSize-=0.2;}
-    doc.text(customerName,27.2,55.6,{maxWidth:71});
+    doc.text(customerName,29.5,55.6,{maxWidth:68.5});
     // Tick only the selected payment method; all original printed boxes remain untouched.
     const normalizedMethod=method.toLowerCase().replace(/[^a-z]/g,"");
     const selected=normalizedMethod.includes("paybill")?2:normalizedMethod.includes("mpesa")?1:0;
@@ -365,11 +366,17 @@
     doc.text(money(subtotal),98.5,109.4,{align:"right"});
     doc.setFont("helvetica","italic");doc.setFontSize(8.2);
     doc.text(money(amount),98.5,113.9,{align:"right"});
-    // Amount in words is written on the original lower line, not in numerals.
-    doc.setFont("helvetica","italic");let wordsSize=7.0;
-    const words=amountInWords(amount);
-    while(wordsSize>5.0){doc.setFontSize(wordsSize);if(doc.getTextWidth(words)<=68)break;wordsSize-=0.2;}
-    doc.text(words,29.3,123.3,{maxWidth:68});
+    // Keep the amount in words clear of the PAID stamp and signature area.
+    doc.setFont("helvetica","italic");
+    const words=amountInWords(amount), wordsWidth=46;
+    const wordsLines=doc.splitTextToSize(words,wordsWidth).slice(0,2);
+    let wordsSize=6.2;
+    while(wordsSize>4.8){
+      doc.setFontSize(wordsSize);
+      if(wordsLines.every(line=>doc.getTextWidth(line)<=wordsWidth))break;
+      wordsSize-=0.2;
+    }
+    doc.text(wordsLines,29.3,122.8,{maxWidth:wordsWidth,lineHeightFactor:1.0});
     // The original oval PAID stamp is already part of the artwork; fill only its date line.
     doc.setFont("helvetica","bold");doc.setFontSize(4.4);doc.setTextColor(154,24,38);
     doc.text(dateStamp(paidAt),84.8,130.2,{align:"center",maxWidth:14});
