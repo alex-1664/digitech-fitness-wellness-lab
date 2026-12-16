@@ -131,7 +131,15 @@
     $("rReg").textContent=money(members.reduce((n,m)=>n+Number(m.regFee||0),0));
     $("rMembership").textContent=money(members.reduce((n,m)=>n+Number(m.membershipFee||0),0));
     $("rPayments").textContent=money(payments.reduce((n,p)=>n+Number(p.amount||0),0));
+    renderTodayAttendanceOverview();
     renderCharts();
+  }
+  function renderTodayAttendanceOverview(){
+    const today=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});
+    const rows=attendance.filter(a=>a.checkIn&&new Date(a.checkIn).toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"})===today).sort((a,b)=>new Date(b.checkIn)-new Date(a.checkIn));
+    $("overviewAttendanceDate").textContent="Today · "+new Date().toLocaleDateString("en-KE",{timeZone:"Africa/Nairobi",weekday:"long",day:"numeric",month:"long",year:"numeric"});
+    $("overviewTodayCheckins").textContent=rows.length.toLocaleString("en-KE");
+    $("overviewTodayAttendanceBody").innerHTML=rows.map(a=>'<tr><td><b>'+safe(a.name)+'</b></td><td>'+safe(a.memberId)+'</td><td>'+new Date(a.checkIn).toLocaleTimeString("en-KE",{timeZone:"Africa/Nairobi",hour:"2-digit",minute:"2-digit"})+'</td><td>'+safe(a.checkInMethod==="member_qr"?"Member QR":a.checkInMethod==="legacy"?"Previous record":"Admin / Manual")+'</td></tr>').join("")||'<tr><td colspan="4" class="empty">No members have checked in today yet.</td></tr>';
   }
   function renderMembers(){
     const q=$("memberSearch").value.trim().toLowerCase(), filter=$("statusFilter").value;
@@ -430,6 +438,7 @@
     renderOverview();renderMembers();populateMemberSelects();renderWeightTracker();renderPayments();renderReceipts();renderAttendance();
   }
   document.querySelectorAll('input[name="paymentMode"]').forEach(r=>r.addEventListener("change",()=>{if(r.checked) $("pMethod").value=r.value;}));
+  $("refreshOverviewAttendance").addEventListener("click",async()=>{try{await refresh();toast("Today’s check-ins refreshed.");}catch(err){toast(err.message);}});
   $("memberSearch").addEventListener("input",renderMembers);
   $("statusFilter").addEventListener("change",renderMembers);
   $("weightSearch").addEventListener("input",renderWeightTracker);
