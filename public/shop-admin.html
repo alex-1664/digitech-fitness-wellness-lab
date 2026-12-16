@@ -51,7 +51,37 @@ button{border:0;border-radius:8px;padding:10px 14px;font-weight:bold;cursor:poin
 .pos-actions button.pos-clear{background:#fff!important;color:#a33b3b!important;border:1px solid #efcaca!important}
 .pos-qty button{background:#fff!important;color:#39434d!important;border:1px solid #ead5c8!important}
 </style>
-</head><body>
+<style id="shop-dashboard-luxe">
+:root{--orange:#f47721;--ink:#493747;--muted:#887786;--line:#f1dce7;--bg:#fff8f5;--rose:#d96b9a;--plum:#69465f;--peach:#fff0e7;--cream:#fffaf4;--lavender:#f3eef9}
+body{background:radial-gradient(ellipse at 8% 0%,#ffe8f1 0,transparent 35%),radial-gradient(ellipse at 100% 15%,#ffeddf 0,transparent 32%),var(--bg);color:var(--ink)}
+header{background:linear-gradient(110deg,#65445d,#80546f)!important;color:#fff;padding-top:19px;padding-bottom:19px;box-shadow:0 5px 22px #69465f20}
+header a{color:#ffe0ed!important}header strong{letter-spacing:.2px}
+main{padding-top:25px}.top h1{color:#69465f;font-size:27px;letter-spacing:-.5px}.top p{color:#927f8e}
+.panel{border:1px solid #f2dce7!important;border-radius:18px!important;background:rgba(255,255,255,.94)!important;box-shadow:0 8px 26px #9b5a7910!important;padding:20px!important;position:relative;overflow:hidden}
+.panel h2{color:#70465f;font-size:18px}.panel h2:before{content:"";display:inline-block;width:7px;height:19px;border-radius:8px;background:linear-gradient(#e98db2,#f7b28a);margin-right:9px;vertical-align:-4px}
+.field label{color:#856f80!important;font-weight:700}.field input,.field select,.field textarea{border:1px solid #ecd9e4!important;border-radius:11px!important;background:#fffdfd!important;color:#493747!important;padding:12px!important}
+.field input:focus,.field select:focus,.field textarea:focus,.pos-search input:focus,.pos-search select:focus{outline:3px solid #eaa4c433;border-color:#d96b9a!important}
+button{transition:transform .16s ease,box-shadow .16s ease}.primary{background:linear-gradient(135deg,#f47721,#f69a62)!important;border:0!important;box-shadow:0 4px 11px #f4772130}
+.primary:hover{transform:translateY(-1px);box-shadow:0 7px 16px #f4772140}
+.secondary{background:#fff0f6!important;color:#9b4f72!important;border:1px solid #f0cddd!important}
+.table-wrap{border:1px solid #f2e1e9;border-radius:12px;background:#fff;overflow:auto}
+table{border-collapse:separate;border-spacing:0}th{background:#fff0f6!important;color:#85546f!important;border-bottom:1px solid #f0dce6!important}td{border-bottom:1px solid #f7edf2!important;color:#574655}tbody tr:nth-child(even){background:#fffafc}tbody tr:hover{background:#fff1f6}
+#toast{border:1px solid #f0cddd;border-radius:11px;background:#fff0f6;color:#8c4167}
+.pos-panel{border:1px solid #edcddd!important;background:linear-gradient(145deg,#fff 0%,#fff8fb 65%,#fff5ed 100%)!important}
+.pos-live{background:#fceaf2;color:#a04c73;border:1px solid #f3d0df}
+.pos-product{border:1px solid #f0dce6!important;border-radius:14px!important;box-shadow:0 4px 13px #84506b0b}
+.pos-product:hover{border-color:#e5a3c0!important;box-shadow:0 7px 18px #84506b18;transform:translateY(-2px)}
+.pos-product-icon{background:linear-gradient(145deg,#fff0f6,#fff1e7)!important;color:#a75d7e}
+.pos-product-price{color:#d96b9a!important}.pos-product-add{background:linear-gradient(120deg,#d96b9a,#e58aa8)!important}
+.pos-order{background:linear-gradient(150deg,#fff4f8,#fff8f2)!important;border-color:#f0d6e2!important}
+.pos-order-title span{color:#9a6882}.pos-total{border-color:#edcddd}.pos-total strong{color:#d96b9a}
+.pos-cart-row{border-color:#f0dce6}.pos-qty button{background:#fff!important;color:#69465f!important;border-color:#ebd5e1!important}
+.pos-actions button.pos-pay{background:linear-gradient(120deg,#d96b9a,#b85e88)!important;border-color:#d96b9a!important}
+.pos-actions button.pos-print{background:#735a91!important;border-color:#735a91!important}
+.pos-actions button.pos-clear{background:#fff!important;color:#a65a6c!important;border-color:#f0cdd7!important}
+.pos-search input,.pos-search select,.pos-customer input,.pos-customer select{border-color:#ecd9e4!important;border-radius:10px!important}
+@media(max-width:760px){main{padding:17px 12px}.panel{padding:15px!important;border-radius:15px!important}.top h1{font-size:23px}}
+</style></head><body>
 <header><strong>DigiTech Fitness & Wellness Gym · Shop Management</strong><nav><a href="/dashboard.html">Dashboard</a> &nbsp;|&nbsp; <a href="/finance.html">Finance</a> &nbsp;|&nbsp; <a href="/shop.html" target="_blank">Public Shop</a></nav></header>
 <main><div class="top"><div><h1>Gym shop & inventory</h1><p>Add products, buy stock, record counter / website sales and monitor stock.</p></div><a href="/shop.html" target="_blank">View public shop ↗</a></div><div id="toast"></div>
 <div class="grid">
