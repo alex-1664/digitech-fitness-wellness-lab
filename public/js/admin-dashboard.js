@@ -257,6 +257,21 @@
     }catch(error){toast(error.message);}
     finally{if(button)button.disabled=false;}
   }
+  async function runEgoSmsTest(){
+    const phone=$("egosmsTestPhone").value.trim();
+    if(!phone){toast("Enter your own phone number first.");$("egosmsTestPhone").focus();return;}
+    if(!confirm("Send one real test SMS to "+phone+"? EgoSMS may deduct the SMS cost from your balance."))return;
+    const button=$("egosmsTestButton"),status=$("egosmsTestStatus");
+    button.disabled=true;status.textContent="Contacting EgoSMS…";
+    try{
+      const result=await api("/api/egosms/test",{method:"POST",body:JSON.stringify({phone})});
+      status.textContent=result.message+(result.reference?" Reference: "+result.reference:"");
+      toast("EgoSMS accepted the test SMS. Check your phone.");
+    }catch(error){
+      status.textContent="Test failed: "+error.message;
+      toast("EgoSMS test failed: "+error.message);
+    }finally{button.disabled=false;}
+  }
   async function loadInactiveSmsHistory(){
     const rows=await api("/api/inactive-members/sms-history");
     $("inactiveSmsHistoryBody").innerHTML=rows.map(row=>'<tr><td>'+dateOnly(row.sentAt)+'</td><td>'+safe(row.name)+'<br><small>'+safe(row.memberId)+'</small></td><td>'+safe(row.phone)+'</td><td><span class="badge '+(row.status==="failed"||row.status==="undelivered"?"expired":row.status==="submitted"?"warn":"")+'">'+safe(row.status)+'</span></td><td>'+dateOnly(row.deliveryStatusAt)+'</td><td>'+safe(row.providerReference||"—")+'</td></tr>').join("")||'<tr><td colspan="6" class="empty">No reactivation SMS history yet.</td></tr>';
@@ -507,6 +522,7 @@
   $("sendInactiveSelected").addEventListener("click",()=>sendInactiveSms([...document.querySelectorAll(".inactive-pick:checked")].map(el=>el.value)));
   $("selectAllInactive").addEventListener("change",event=>document.querySelectorAll(".inactive-pick:not(:disabled)").forEach(el=>{el.checked=event.target.checked;}));
   $("inactiveSmsHistoryBtn").addEventListener("click",()=>loadInactiveSmsHistory().catch(err=>toast(err.message)));
+  $("egosmsTestButton").addEventListener("click",runEgoSmsTest);
   $("refreshAttendanceNow").addEventListener("click",()=>refreshAttendanceOnly().then(()=>toast("Attendance check-ins refreshed.")).catch(err=>toast(err.message)));
   $("attendanceSearch").addEventListener("input",renderAttendance);
   $("attendanceWeekStart").addEventListener("change",()=>loadWeeklyAttendance().catch(err=>toast(err.message)));
