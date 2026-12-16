@@ -6,3 +6,9 @@ Disallow: /member-login.html
 Disallow: /member.html
 Disallow: /api/
 Sitemap: https://digitech-fitness-wellness-lab-2.onrender.com/sitemap.xml
+Disallow: /admin.html
+Disallow: /member-portal-admin.html
+Disallow: /shop-admin.html
+Disallow: /finance.html
+Disallow: /branding.html
+Disallow: /attendance-qr.html
