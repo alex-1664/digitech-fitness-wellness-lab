@@ -358,7 +358,7 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
     const photoDate=String(req.body.photoDate||"");
     if(!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(imageData))return res.status(400).json({error:"Please upload a valid JPG photo."});
     if(imageData.length>2_800_000)return res.status(413).json({error:"Photo is too large. Please choose a smaller image."});
-    if(photoDate&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(photoDate))return res.status(400).json({error:"Choose a valid photo date."});
+    if(photoDate&&!/^\d{4}-\d{2}-\d{2}$/.test(photoDate))return res.status(400).json({error:"Choose a valid photo date."});
     try{
       const result=await pool.query("INSERT INTO member_goal_photos(member_id,image_data,caption,photo_date) VALUES($1,$2,$3,COALESCE(NULLIF($4,'')::date,CURRENT_DATE)) RETURNING id,image_data AS \"imageData\",caption,photo_date AS \"photoDate\",created_at AS \"createdAt\"",[req.memberAccount.member_id,imageData,caption,photoDate]);
       res.status(201).json({ok:true,message:"Your progress photo has been saved privately.",photo:result.rows[0]});
