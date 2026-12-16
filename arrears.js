@@ -1,7 +1,7 @@
 "use strict";
 
-function validDate(value) { return /^\\d{4}-\\d{2}-\\d{2}$/.test(String(value || "")); }
-function validMonth(value) { return /^\\d{4}-(0[1-9]|1[0-2])$/.test(String(value || "")); }
+function validDate(value) { return /^\d{4}-\d{2}-\d{2}$/.test(String(value || "")); }
+function validMonth(value) { return /^\d{4}-(0[1-9]|1[0-2])$/.test(String(value || "")); }
 function validAmount(value) { const n=Number(value); return Number.isFinite(n)&&n>0&&n<=100000000?n:null; }
 
 async function initializeArrears(pool) {
@@ -10,7 +10,7 @@ async function initializeArrears(pool) {
       id BIGSERIAL PRIMARY KEY,
       member_id TEXT NOT NULL REFERENCES members(member_id) ON DELETE CASCADE,
       arrears_date DATE NOT NULL,
-      arrears_month TEXT NOT NULL CHECK (arrears_month ~ '^\\d{4}-(0[1-9]|1[0-2])$'),
+      arrears_month TEXT NOT NULL CHECK (arrears_month ~ '^\d{4}-(0[1-9]|1[0-2])$'),
       amount NUMERIC(12,2) NOT NULL CHECK (amount > 0),
       paid_amount NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (paid_amount >= 0 AND paid_amount <= amount),
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
