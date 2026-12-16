@@ -345,6 +345,39 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
     }
   });
 
+  app.post("/api/member/attendance/check-in", requireDatabase, requireMember, async (req, res) => {
+    const memberId = req.memberAccount.member_id;
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [memberId]);
+      const duplicate = await client.query(
+        "SELECT id FROM attendance WHERE member_id=$1 AND (check_in AT TIME ZONE 'Africa/Nairobi')::date=(NOW() AT TIME ZONE 'Africa/Nairobi')::date LIMIT 1",
+        [memberId]
+      );
+      if (duplicate.rowCount) {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ duplicate: true, message: "You have already checked in today." });
+      }
+      const saved = await client.query(
+        "INSERT INTO attendance(member_id,check_in_method) VALUES($1,'member_portal') RETURNING check_in AS \"checkIn\",check_out AS \"checkOut\"",
+        [memberId]
+      );
+      await client.query("COMMIT");
+      res.status(201).json({
+        ok: true,
+        message: "Attendance recorded successfully. Welcome to DigiTech!",
+        attendance: saved.rows[0]
+      });
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
+      console.error("Member portal check-in failed:", error.message);
+      res.status(500).json({ error: "Could not record your attendance. Please try again." });
+    } finally {
+      client.release();
+    }
+  });
+
   app.get("/api/member/attendance", requireDatabase, requireMember, async (req, res) => {
     try {
       const result = await pool.query("SELECT check_in AS \"checkIn\",check_out AS \"checkOut\" FROM attendance WHERE member_id=$1 ORDER BY check_in DESC LIMIT 100", [req.memberAccount.member_id]);
