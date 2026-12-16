@@ -337,7 +337,7 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
 
   app.get("/api/member/arrears", requireDatabase, requireMember, async (req,res)=>{
     try {
-      const result=await pool.query(`SELECT id,arrears_date AS "arrearsDate",arrears_month AS "arrearsMonth",amount,paid_amount AS "paidAmount",(amount-paid_amount)::numeric(12,2) AS balance FROM member_arrears WHERE member_id=$1 AND paid_amount<amount ORDER BY arrears_month DESC`,[req.memberAccount.member_id]);
+      const result=await pool.query(`SELECT id,arrears_date AS "arrearsDate",COALESCE(arrears_from_date,arrears_date) AS "fromDate",COALESCE(arrears_to_date,arrears_date) AS "toDate",arrears_month AS "arrearsMonth",amount,paid_amount AS "paidAmount",(amount-paid_amount)::numeric(12,2) AS balance FROM member_arrears WHERE member_id=$1 AND paid_amount<amount ORDER BY arrears_month DESC`,[req.memberAccount.member_id]);
       res.json(result.rows);
     } catch(error) { console.error("Member arrears failed:",error.message);res.status(500).json({error:"Could not load your outstanding months."}); }
   });
