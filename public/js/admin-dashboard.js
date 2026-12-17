@@ -134,6 +134,7 @@
         data:{labels:planLabels,datasets:[{data:planCounts,backgroundColor:planColours.slice(0,planCounts.length),borderWidth:0,hoverOffset:7}]},
         options:{
           responsive:true,
+          maintainAspectRatio:false,
           cutout:"62%",
           plugins:{
             legend:{position:"bottom",labels:{usePointStyle:true,padding:14}},
