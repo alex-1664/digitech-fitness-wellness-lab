@@ -553,6 +553,21 @@
   });
 
   $("inactiveDaysFilter").addEventListener("change",()=>loadInactiveMembers().catch(err=>toast(err.message)));
+  const comebackCampaigns = {
+    comeback: "Hi [Member Name], your fitness goals are still within reach. A fresh start can begin with one workout. Your DigiTech gym is ready when you are. - DigiTech Ishiara",
+    playful: "Hi [Member Name], we hope your muscles have not forgotten DigiTech! The weights are ready, the energy is waiting and your next workout can start whenever you are. - DigiTech",
+    goals: "Hi [Member Name], remember why you started: better health, strength and confidence. Your journey can continue with one small step. See you at DigiTech! - DigiTech Ishiara"
+  };
+  function updateComebackSmsCount(){
+    const message=$("inactiveSmsMessage").value;
+    $("inactiveSmsCharCount").textContent="SMS length: "+message.length+" characters · [Member Name] is personalised before sending.";
+  }
+  $("inactiveCampaignPreset").addEventListener("change",event=>{
+    $("inactiveSmsMessage").value=comebackCampaigns[event.target.value]||comebackCampaigns.comeback;
+    updateComebackSmsCount();
+  });
+  $("inactiveSmsMessage").addEventListener("input",updateComebackSmsCount);
+  updateComebackSmsCount();
   $("refreshInactiveMembers").addEventListener("click",()=>loadInactiveMembers().then(()=>toast("Inactive member list refreshed.")).catch(err=>toast(err.message)));
   $("sendInactiveSelected").addEventListener("click",()=>sendInactiveSms([...document.querySelectorAll(".inactive-pick:checked")].map(el=>el.value)));
   $("selectAllInactive").addEventListener("change",event=>document.querySelectorAll(".inactive-pick:not(:disabled)").forEach(el=>{el.checked=event.target.checked;}));
