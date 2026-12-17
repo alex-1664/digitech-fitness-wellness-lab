@@ -32,7 +32,7 @@ button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange)
 .field textarea{padding:11px;border:1px solid var(--line);border-radius:8px;width:100%;font-size:14px;font-family:Arial,sans-serif;min-height:74px;resize:vertical}
 @media(max-width:560px){.check-grid{grid-template-columns:1fr}}
 #membersBody tr:nth-child(odd) td{background:#e3f2fd}#membersBody tr:nth-child(even) td{background:#fff}#membersBody td.member-row-number{font-weight:900;color:#111!important;text-align:center;width:48px}</style>
-<link rel="stylesheet" href="/css/digitech-theme.css?v=1">
+<link rel="stylesheet" href="/css/digitech-theme.css?v=2">
 <style>
 .attendance-intro{display:flex;align-items:center;justify-content:space-between;gap:14px}
 .attendance-intro h2{margin:0 0 4px}.attendance-intro .sub{margin:0}
@@ -114,7 +114,7 @@ button.attendance-tab-btn.active{background:#f47721!important;color:#fff!importa
 <div class="card"><div class="metric-label">Registration fees recorded</div><div class="metric" id="regTotal">KSh 0</div><div class="metric-note">From member records</div></div>
 <div class="card"><div class="metric-label">Membership fees recorded</div><div class="metric" id="membershipTotal">KSh 0</div><div class="metric-note">From member records</div></div>
 </div>
-<div class="grid2"><div class="panel"><h2>ATTENDANCE PLAN</h2><p class="sub">Daily, weekly and monthly memberships as a percentage of active members.</p><canvas id="planChart" height="180"></canvas></div><div class="panel"><h2>Revenue overview</h2><canvas id="revenueChart" height="180"></canvas></div></div>
+<div class="grid2"><div class="panel"><h2>ATTENDANCE PLAN</h2><p class="sub">Daily, weekly and monthly memberships as a percentage of active members.</p><div id="attendancePlanChartWrap"><canvas id="planChart"></canvas></div></div><div class="panel"><h2>Revenue overview</h2><canvas id="revenueChart" height="180"></canvas></div></div>
 <div class="grid2">
 <div class="panel"><h2>Membership status</h2><div id="statusSummary" class="empty">Loading…</div></div>
 <div class="panel"><h2>Quick actions</h2><div class="actions"><button class="primary" data-go="register">Register member</button><button class="secondary" data-go="payments">Record payment</button><button class="secondary" data-go="attendance">Mark attendance</button><button class="secondary" data-go="receipts">Open receipts</button></div></div>
