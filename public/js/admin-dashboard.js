@@ -114,9 +114,56 @@
   let planChart = null, revenueChart = null, weightChart = null;
   function renderCharts(){
     if(!window.Chart) return;
-    const planCounts = ["Daily","Weekly","Monthly"].map(plan=>members.filter(m=>m.plan===plan).length);
+    // Use the same active-membership rule as the dashboard KPI: not expired,
+    // including older records that do not yet have an expiry date.
+    const activePlanMembers=members.filter(m=>!isExpired(m));
+    const totalActivePlanMembers=activePlanMembers.length;
+    const standardPlans=["Daily","Weekly","Monthly"];
+    const planCounts=standardPlans.map(plan=>activePlanMembers.filter(m=>String(m.plan||"").trim().toLowerCase()===plan.toLowerCase()).length);
+    const unclassifiedCount=Math.max(0,totalActivePlanMembers-planCounts.reduce((sum,count)=>sum+count,0));
+    const planNames=standardPlans.slice();
+    if(unclassifiedCount>0){planNames.push("Other / not set");planCounts.push(unclassifiedCount);}
+    const planPercentages=planCounts.map(count=>totalActivePlanMembers?count/totalActivePlanMembers*100:0);
+    const planLabels=planNames.map((name,index)=>name+" · "+planPercentages[index].toFixed(1)+"%");
+    const planColours=["#F47721","#D95791","#159653","#7650B8"];
     const planCanvas=$("planChart"), revenueCanvas=$("revenueChart");
-    if(planCanvas){ if(planChart) planChart.destroy(); planChart=new Chart(planCanvas,{type:"doughnut",data:{labels:["Daily","Weekly","Monthly"],datasets:[{data:planCounts,backgroundColor:["#F47721","#D95791","#159653"],borderWidth:0}]},options:{responsive:true,plugins:{legend:{position:"bottom"}}}}); }
+    if(planCanvas){
+      if(planChart) planChart.destroy();
+      planChart=new Chart(planCanvas,{
+        type:"doughnut",
+        data:{labels:planLabels,datasets:[{data:planCounts,backgroundColor:planColours.slice(0,planCounts.length),borderWidth:0,hoverOffset:7}]},
+        options:{
+          responsive:true,
+          cutout:"62%",
+          plugins:{
+            legend:{position:"bottom",labels:{usePointStyle:true,padding:14}},
+            tooltip:{callbacks:{label:context=>{
+              const index=context.dataIndex;
+              return planNames[index]+": "+planCounts[index]+" member(s) ("+planPercentages[index].toFixed(1)+"% of active members)";
+            }}}
+          }
+        },
+        plugins:[
+          {id:"attendancePlanPercentLabels",afterDatasetsDraw(chart){
+            const ctx=chart.ctx,meta=chart.getDatasetMeta(0);
+            ctx.save();ctx.fillStyle="#fff";ctx.font="700 11px Arial";ctx.textAlign="center";ctx.textBaseline="middle";
+            meta.data.forEach((arc,index)=>{
+              if(planPercentages[index]<5)return;
+              const point=arc.tooltipPosition();
+              ctx.fillText(planPercentages[index].toFixed(1)+"%",point.x,point.y);
+            });
+            ctx.restore();
+          }},
+          {id:"attendancePlanTotal",afterDraw(chart){
+            const area=chart.chartArea;if(!area)return;
+            const x=(area.left+area.right)/2,y=(area.top+area.bottom)/2,ctx=chart.ctx;
+            ctx.save();ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#39434D";
+            ctx.font="800 22px Arial";ctx.fillText(totalActivePlanMembers.toLocaleString("en-KE"),x,y-5);
+            ctx.font="700 9px Arial";ctx.fillText("ACTIVE MEMBERS",x,y+14);ctx.restore();
+          }}
+        ]
+      });
+    }
     if(revenueCanvas){ const totals={}; payments.forEach(p=>{const d=new Date(p.paidAt);const key=d.toLocaleDateString("en-KE",{month:"short",day:"numeric"});totals[key]=(totals[key]||0)+Number(p.amount||0);}); const labels=Object.keys(totals).slice(-7); if(revenueChart) revenueChart.destroy(); revenueChart=new Chart(revenueCanvas,{type:"bar",data:{labels,datasets:[{label:"Payments (Ksh)",data:labels.map(k=>totals[k]),backgroundColor:["#F47721","#159653","#D95791","#7650B8","#E5A52B","#20A6A1","#E87945"],borderRadius:6}]},options:{responsive:true,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}}}); }
   }
   function renderOverview(){
