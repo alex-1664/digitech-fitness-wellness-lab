@@ -24,3 +24,7 @@ a{color:var(--dt-blue)}.hero,.wallpaper{background-color:var(--dt-navy)}.hero-ca
 a:hover{color:#C95720!important}
 button.secondary:hover,.secondary:hover,.btn.alt:hover{background:var(--dt-orange)!important;border-color:var(--dt-orange)!important;color:#fff!important}
 input[type=checkbox],input[type=radio]{accent-color:var(--dt-pink)}
+
+/* Keep the attendance-plan doughnut compact and centred in its panel. */
+#attendancePlanChartWrap{position:relative;width:100%;max-width:230px;height:170px;margin:0 auto}
+#attendancePlanChartWrap canvas{display:block;width:100%!important;height:100%!important}
