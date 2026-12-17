@@ -114,7 +114,7 @@ button.attendance-tab-btn.active{background:#f47721!important;color:#fff!importa
 <div class="card"><div class="metric-label">Registration fees recorded</div><div class="metric" id="regTotal">KSh 0</div><div class="metric-note">From member records</div></div>
 <div class="card"><div class="metric-label">Membership fees recorded</div><div class="metric" id="membershipTotal">KSh 0</div><div class="metric-note">From member records</div></div>
 </div>
-<div class="grid2"><div class="panel"><h2>Membership plan mix</h2><canvas id="planChart" height="180"></canvas></div><div class="panel"><h2>Revenue overview</h2><canvas id="revenueChart" height="180"></canvas></div></div>
+<div class="grid2"><div class="panel"><h2>ATTENDANCE PLAN</h2><p class="sub">Daily, weekly and monthly memberships as a percentage of active members.</p><canvas id="planChart" height="180"></canvas></div><div class="panel"><h2>Revenue overview</h2><canvas id="revenueChart" height="180"></canvas></div></div>
 <div class="grid2">
 <div class="panel"><h2>Membership status</h2><div id="statusSummary" class="empty">Loading…</div></div>
 <div class="panel"><h2>Quick actions</h2><div class="actions"><button class="primary" data-go="register">Register member</button><button class="secondary" data-go="payments">Record payment</button><button class="secondary" data-go="attendance">Mark attendance</button><button class="secondary" data-go="receipts">Open receipts</button></div></div>
@@ -333,7 +333,7 @@ button.attendance-tab-btn.active{background:#f47721!important;color:#fff!importa
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>\n<script src="js/receipt-artwork.js?v=1"></script>
-<script src="js/admin-dashboard.js?v=20"></script>
+<script src="js/admin-dashboard.js?v=21"></script>
 <script>(async()=>{try{const r=await fetch('/api/site-settings');const s=await r.json();if(s.logo){document.querySelectorAll('.brand-logo').forEach(img=>img.src=s.logo);}}catch(e){}})();</script>
 <script>
 (async()=>{try{const r=await fetch('/api/site-settings');const s=await r.json();if(s.logo){document.querySelectorAll('.brand-logo').forEach(img=>{img.src=s.logo;img.alt='Official DigiTech Fitness Lab logo';});}}catch(e){console.warn('Could not load DigiTech logo',e);}})();
