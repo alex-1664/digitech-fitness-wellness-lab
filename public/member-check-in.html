@@ -11,6 +11,12 @@
 <p class="hint">Only your ID number is required. No phone number or QR member token is needed. Attendance is recorded once per day. Expired membership does not prevent check-in. If your details are not accepted, please ask the DigiTech gym attendant for assistance.</p>
 <div class="footer">Grind. Grow. Glow. · DigiTech Fitness & Wellness Lab</div>
 </main><script>
+// Keep old printed DigiTech QR codes working while sending check-ins to the
+// database-connected production app.
+const PRIMARY_ATTENDANCE_HOST = "digitech-fitness-wellness-lab-2.onrender.com";
+if (location.hostname.endsWith(".onrender.com") && location.hostname !== PRIMARY_ATTENDANCE_HOST) {
+  location.replace("https://" + PRIMARY_ATTENDANCE_HOST + location.pathname + location.search + location.hash);
+}
 const form=document.getElementById("checkinForm"),btn=document.getElementById("submitBtn"),statusBox=document.getElementById("status");
 function playCheckInSuccessSound(){
  try{
