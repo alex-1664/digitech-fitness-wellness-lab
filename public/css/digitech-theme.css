@@ -31,3 +31,6 @@ input[type=checkbox],input[type=radio]{accent-color:var(--dt-pink)}
 
 /* Double the attendance-plan percentage doughnut size for clearer viewing. */
 #attendancePlanChartWrap{max-width:460px;height:340px}
+
+/* Align the attendance-plan chart to the left edge of its panel. */
+#attendancePlanChartWrap{margin-left:0;margin-right:auto}
