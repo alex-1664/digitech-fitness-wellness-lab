@@ -27,4 +27,4 @@ document.getElementById("installAdminApp").addEventListener("click",async()=>{if
     if(document.visibilityState==="visible") navigator.serviceWorker.getRegistration().then(r=>r&&r.update()).catch(()=>{});
   });
 })();
-</script><script>(async()=>{try{const r=await fetch('/api/site-settings');const s=await r.json();if(s.logo)document.querySelectorAll('.brand-logo').forEach(i=>i.src=s.logo);}catch(e){}})();</script></body></html>
+</script><script>(async()=>{try{const r=await fetch('/api/site-settings');const s=await r.json();if(s.logo)document.querySelectorAll('.brand-logo').forEach(i=>img.src='/icons/digitech.svg');}catch(e){}})();</script></body></html>
