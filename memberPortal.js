@@ -316,9 +316,10 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
   app.get("/api/member/dashboard", requireDatabase, requireMember, async (req, res) => {
     const id = req.memberAccount.member_id;
     try {
-      const [payments, attendance, weights] = await Promise.all([
+      const [payments, attendance, monthlyAttendance, weights] = await Promise.all([
         pool.query("SELECT COALESCE(SUM(amount),0) AS total,COUNT(*) AS count,MAX(paid_at) AS last_paid FROM payments WHERE member_id=$1", [id]),
         pool.query("SELECT COUNT(*) AS total,MAX(check_in) AS last_visit FROM attendance WHERE member_id=$1", [id]),
+        pool.query("SELECT TO_CHAR(DATE_TRUNC('month', check_in AT TIME ZONE 'Africa/Nairobi'), 'YYYY-MM') AS month, COUNT(*)::int AS sessions FROM attendance WHERE member_id=$1 GROUP BY DATE_TRUNC('month', check_in AT TIME ZONE 'Africa/Nairobi') ORDER BY DATE_TRUNC('month', check_in AT TIME ZONE 'Africa/Nairobi') DESC", [id]),
         pool.query("SELECT weight,weights FROM members WHERE member_id=$1", [id])
       ]);
       const m = req.memberAccount;
@@ -326,6 +327,7 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
         member: { memberId: m.member_id, name: m.name, phone: m.phone, plan: m.plan, membershipStartDate: m.membership_start_date, expiresOn: m.expires_on, weight: Number(m.weight), qrToken: m.qr_token },
         payments: { total: Number(payments.rows[0].total), count: Number(payments.rows[0].count), lastPaid: payments.rows[0].last_paid },
         attendance: { total: Number(attendance.rows[0].total), lastVisit: attendance.rows[0].last_visit },
+        monthlyAttendance: monthlyAttendance.rows.map(row => ({ month: row.month, sessions: Number(row.sessions) })),
         weights: Array.isArray(weights.rows[0].weights) ? weights.rows[0].weights : []
       });
     } catch (error) {
