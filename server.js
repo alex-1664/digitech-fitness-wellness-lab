@@ -124,6 +124,11 @@ async function initializeDatabase() {
   await pool.query("UPDATE attendance SET check_in_method='legacy' WHERE check_in_method IS NULL");
   await pool.query("ALTER TABLE attendance ALTER COLUMN check_in_method SET DEFAULT 'manual'");
   await pool.query("ALTER TABLE attendance ALTER COLUMN check_in_method SET NOT NULL");
+  // Snapshot the member's plan at check-in so later plan changes never rewrite old revenue.
+  // Older attendance rows remain at zero and are not retroactively charged.
+  await pool.query("ALTER TABLE attendance ADD COLUMN IF NOT EXISTS plan_at_checkin TEXT");
+  await pool.query("ALTER TABLE attendance ADD COLUMN IF NOT EXISTS daily_revenue_amount NUMERIC(10,2) NOT NULL DEFAULT 0");
+  await pool.query("CREATE INDEX IF NOT EXISTS attendance_daily_revenue_checkin_idx ON attendance(check_in) WHERE daily_revenue_amount > 0");
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS member_reactivation_sms (
@@ -765,12 +770,12 @@ app.post("/api/attendance/scan", requireDatabase, async (req,res) => {
   try {
     await client.query("BEGIN");
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1))",[memberId]);
-    const found=await client.query("SELECT member_id,name,expires_on FROM members WHERE member_id=$1 AND qr_token=$2",[memberId,token]);
+    const found=await client.query("SELECT member_id,name,expires_on,plan FROM members WHERE member_id=$1 AND qr_token=$2",[memberId,token]);
     if(!found.rowCount){await client.query("ROLLBACK");return res.status(404).json({error:"QR code not recognised. Please contact the gym admin."});}
     const member=found.rows[0];
     const duplicate=await client.query("SELECT id FROM attendance WHERE member_id=$1 AND (check_in AT TIME ZONE 'Africa/Nairobi')::date=(NOW() AT TIME ZONE 'Africa/Nairobi')::date LIMIT 1",[memberId]);
     if(duplicate.rowCount){await client.query("ROLLBACK");return res.status(409).json({error:"Attendance has already been recorded for today.",name:member.name});}
-    const saved=await client.query("INSERT INTO attendance(member_id,check_in_method) VALUES($1,'qr_card') RETURNING id,member_id AS \"memberId\",check_in AS \"checkIn\",check_out AS \"checkOut\"",[memberId]);
+    const saved=await client.query("INSERT INTO attendance(member_id,check_in_method,plan_at_checkin,daily_revenue_amount) VALUES($1,'qr_card',$2,CASE WHEN $2='Daily' THEN 100 ELSE 0 END) RETURNING id,member_id AS \"memberId\",check_in AS \"checkIn\",check_out AS \"checkOut\"",[memberId,member.plan]);
     await client.query("COMMIT");
     res.status(201).json({message:"Attendance submitted successfully. Welcome to DigiTech!",name:member.name,attendance:saved.rows[0]});
   } catch(error){await client.query("ROLLBACK").catch(()=>{});console.error("QR attendance failed:",error.message);res.status(500).json({error:"Could not submit attendance. Please try again."});}
@@ -785,14 +790,27 @@ app.post("/api/attendance/self-check-in", selfCheckinRateLimit, requireDatabase,
   if(!memberId || memberId.length>80) return res.status(400).json({error:"Enter your ID number / DigiTech member ID."});
   const client=await pool.connect();
   try { await client.query("BEGIN"); await client.query("SELECT pg_advisory_xact_lock(hashtext($1))",[memberId]);
-    const found=await client.query("SELECT member_id,name,expires_on FROM members WHERE member_id=$1",[memberId]);
+    const found=await client.query("SELECT member_id,name,expires_on,plan FROM members WHERE member_id=$1",[memberId]);
     if(!found.rowCount) { await client.query("ROLLBACK"); return res.status(404).json({error:"Member ID not recognised. Please check your ID or ask the gym attendant for help."}); }
     const member=found.rows[0];
     const duplicate=await client.query("SELECT id FROM attendance WHERE member_id=$1 AND (check_in AT TIME ZONE 'Africa/Nairobi')::date=(NOW() AT TIME ZONE 'Africa/Nairobi')::date LIMIT 1",[memberId]);
     if(duplicate.rowCount) { await client.query("ROLLBACK"); const hour=Number(new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Nairobi",hour:"2-digit",hourCycle:"h23"}).format(new Date())); const closing=hour>=21?"Have a good night.":hour>=17?"Have a good evening.":"Have a good day."; return res.status(409).json({duplicate:true,message:"You have already checked in today. "+closing,name:member.name}); }
-    const saved=await client.query("INSERT INTO attendance(member_id,check_in_method) VALUES($1,'member_qr') RETURNING id,check_in AS \"checkIn\"",[memberId]); await client.query("COMMIT");
+    const saved=await client.query("INSERT INTO attendance(member_id,check_in_method,plan_at_checkin,daily_revenue_amount) VALUES($1,'member_qr',$2,CASE WHEN $2='Daily' THEN 100 ELSE 0 END) RETURNING id,check_in AS \"checkIn\"",[memberId,member.plan]); await client.query("COMMIT");
     res.status(201).json({message:"Attendance recorded successfully. Welcome to DigiTech!",name:member.name,checkIn:saved.rows[0].checkIn});
   } catch(error) { await client.query("ROLLBACK").catch(()=>{}); console.error("Member self check-in failed:",error.message); res.status(500).json({error:"Could not record attendance. Please ask the gym admin for help."}); } finally { client.release(); }
+});
+
+app.get("/api/attendance/revenue-summary", requireAdmin, requireDatabase, async (req,res) => {
+  try {
+    const [totals,days]=await Promise.all([
+      pool.query("WITH local_clock AS (SELECT (NOW() AT TIME ZONE 'Africa/Nairobi')::date AS today,date_trunc('month',NOW() AT TIME ZONE 'Africa/Nairobi')::date AS month_start) SELECT COALESCE(SUM(a.daily_revenue_amount) FILTER (WHERE (a.check_in AT TIME ZONE 'Africa/Nairobi')::date=lc.today),0)::numeric(12,2) AS \"todayRevenue\",COALESCE(SUM(a.daily_revenue_amount) FILTER (WHERE (a.check_in AT TIME ZONE 'Africa/Nairobi')::date BETWEEN lc.month_start AND lc.today),0)::numeric(12,2) AS \"monthRevenue\",COUNT(*) FILTER (WHERE (a.check_in AT TIME ZONE 'Africa/Nairobi')::date=lc.today AND a.daily_revenue_amount>0)::int AS \"todayDailyAttendance\",COUNT(*) FILTER (WHERE (a.check_in AT TIME ZONE 'Africa/Nairobi')::date BETWEEN lc.month_start AND lc.today AND a.daily_revenue_amount>0)::int AS \"monthDailyAttendance\" FROM attendance a CROSS JOIN local_clock lc WHERE (a.check_in AT TIME ZONE 'Africa/Nairobi')::date>=lc.month_start AND (a.check_in AT TIME ZONE 'Africa/Nairobi')::date<=lc.today"),
+      pool.query("WITH local_clock AS (SELECT (NOW() AT TIME ZONE 'Africa/Nairobi')::date AS today) SELECT TO_CHAR(d.day,'YYYY-MM-DD') AS date,COALESCE(SUM(a.daily_revenue_amount),0)::numeric(12,2) AS \"dailyIncome\",COUNT(a.id) FILTER (WHERE a.daily_revenue_amount>0)::int AS \"dailyPayers\" FROM local_clock lc CROSS JOIN LATERAL generate_series((lc.today-6)::timestamp,lc.today::timestamp,INTERVAL '1 day') AS d(day) LEFT JOIN attendance a ON (a.check_in AT TIME ZONE 'Africa/Nairobi')::date=d.day::date GROUP BY d.day ORDER BY d.day")
+    ]);
+    res.json({...totals.rows[0],days:days.rows});
+  } catch(error) {
+    console.error("Attendance revenue summary failed:",error.message);
+    res.status(500).json({error:"Could not load daily attendance revenue."});
+  }
 });
 
 app.get("/api/attendance/summary", requireAdmin, requireDatabase, async (req,res) => {
@@ -828,7 +846,7 @@ app.get("/api/attendance/summary", requireAdmin, requireDatabase, async (req,res
 
 app.get("/api/attendance", requireAdmin, requireDatabase, async (req,res) => {
   try {
-    const result=await pool.query(`SELECT a.id,a.member_id AS "memberId",m.name,a.check_in AS "checkIn",a.check_out AS "checkOut",a.check_in_method AS "checkInMethod" FROM attendance a JOIN members m ON m.member_id=a.member_id ORDER BY a.check_in DESC LIMIT 500`);
+    const result=await pool.query(`SELECT a.id,a.member_id AS "memberId",m.name,a.check_in AS "checkIn",a.check_out AS "checkOut",a.check_in_method AS "checkInMethod",a.plan_at_checkin AS "planAtCheckin",a.daily_revenue_amount AS "dailyRevenueAmount" FROM attendance a JOIN members m ON m.member_id=a.member_id ORDER BY a.check_in DESC LIMIT 500`);
     res.json(result.rows);
   } catch(error) { console.error("Attendance list failed:",error.message); res.status(500).json({error:"Could not load attendance."}); }
 });
@@ -863,7 +881,7 @@ app.post("/api/attendance/check-in", requireAdmin, requireDatabase, async (req,r
   const memberId=String(req.body.memberId||"").trim();
   if(!memberId) return res.status(400).json({error:"Enter a member ID."});
   try {
-    const member=await pool.query("SELECT member_id,expires_on FROM members WHERE member_id=$1",[memberId]);
+    const member=await pool.query("SELECT member_id,expires_on,plan FROM members WHERE member_id=$1",[memberId]);
     if(!member.rowCount) return res.status(404).json({error:"Member not found."});
     const client=await pool.connect();
     try {
@@ -871,7 +889,7 @@ app.post("/api/attendance/check-in", requireAdmin, requireDatabase, async (req,r
       await client.query("SELECT pg_advisory_xact_lock(hashtext($1))",[memberId]);
       const existing=await client.query("SELECT id FROM attendance WHERE member_id=$1 AND (check_in AT TIME ZONE 'Africa/Nairobi')::date=(NOW() AT TIME ZONE 'Africa/Nairobi')::date LIMIT 1",[memberId]);
       if(existing.rowCount){await client.query("ROLLBACK");return res.status(409).json({error:"Attendance has already been recorded for this member today."});}
-      const saved=await client.query("INSERT INTO attendance(member_id,check_in_method) VALUES($1,'manual') RETURNING id,member_id AS \"memberId\",check_in AS \"checkIn\",check_out AS \"checkOut\"",[memberId]);
+      const saved=await client.query("INSERT INTO attendance(member_id,check_in_method,plan_at_checkin,daily_revenue_amount) VALUES($1,'manual',$2,CASE WHEN $2='Daily' THEN 100 ELSE 0 END) RETURNING id,member_id AS \"memberId\",check_in AS \"checkIn\",check_out AS \"checkOut\"",[memberId,member.rows[0].plan]);
       await client.query("COMMIT");      res.status(201).json({message:"Attendance marked present.",attendance:saved.rows[0]});
     } catch(error){await client.query("ROLLBACK").catch(()=>{});throw error;}
     finally{client.release();}

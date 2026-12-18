@@ -408,7 +408,7 @@ function registerMemberPortalRoutes(app, pool, requireAdmin, requireDatabase) {
         return res.status(409).json({ duplicate: true, message: "You have already checked in today." });
       }
       const saved = await client.query(
-        "INSERT INTO attendance(member_id,check_in_method) VALUES($1,'member_portal') RETURNING check_in AS \"checkIn\",check_out AS \"checkOut\"",
+        "INSERT INTO attendance(member_id,check_in_method,plan_at_checkin,daily_revenue_amount) SELECT member_id,'member_portal',plan,CASE WHEN plan='Daily' THEN 100 ELSE 0 END FROM members WHERE member_id=$1 RETURNING check_in AS \"checkIn\",check_out AS \"checkOut\"",
         [memberId]
       );
       await client.query("COMMIT");

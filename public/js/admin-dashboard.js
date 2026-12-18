@@ -1,6 +1,6 @@
 (() => {
   const $ = id => document.getElementById(id);
-  let members = [], payments = [], attendance = [], brandLogo = "", activeReceiptId = null;
+  let members = [], payments = [], attendance = [], dailyRevenue = {todayRevenue:0,monthRevenue:0,todayDailyAttendance:0,monthDailyAttendance:0,days:[]}, brandLogo = "", activeReceiptId = null;
   const money = n => "KSh " + Number(n || 0).toLocaleString("en-KE");
   const dateOnly = value => value ? new Date(value).toLocaleDateString("en-KE") : "—";
   const safe = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -165,13 +165,17 @@
         ]
       });
     }
-    if(revenueCanvas){ const totals={}; payments.forEach(p=>{const d=new Date(p.paidAt);const key=d.toLocaleDateString("en-KE",{month:"short",day:"numeric"});totals[key]=(totals[key]||0)+Number(p.amount||0);}); const labels=Object.keys(totals).slice(-7); if(revenueChart) revenueChart.destroy(); revenueChart=new Chart(revenueCanvas,{type:"bar",data:{labels,datasets:[{label:"Payments (Ksh)",data:labels.map(k=>totals[k]),backgroundColor:["#F47721","#159653","#D95791","#7650B8","#E5A52B","#20A6A1","#E87945"],borderRadius:6}]},options:{responsive:true,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}}}); }
+    if(revenueCanvas){ const days=Array.isArray(dailyRevenue.days)?dailyRevenue.days:[]; const labels=days.map(d=>new Date(d.date+"T12:00:00").toLocaleDateString("en-KE",{timeZone:"Africa/Nairobi",month:"short",day:"numeric"})); if(revenueChart) revenueChart.destroy(); revenueChart=new Chart(revenueCanvas,{type:"bar",data:{labels,datasets:[{label:"Daily attendance revenue (KSh)",data:days.map(d=>Number(d.dailyIncome||0)),backgroundColor:["#F47721","#159653","#D95791","#7650B8","#E5A52B","#20A6A1","#E87945"],borderRadius:6}]},options:{responsive:true,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}}}); }
   }
   function renderOverview(){
     $("totalMembers").textContent=members.length;
     $("activeMembers").textContent=members.filter(m=>!isExpired(m)).length;
     $("regTotal").textContent=money(members.reduce((n,m)=>n+Number(m.regFee||0),0));
     $("membershipTotal").textContent=money(members.reduce((n,m)=>n+Number(m.membershipFee||0),0));
+    $("todayDailyRevenue").textContent=money(dailyRevenue.todayRevenue);
+    $("todayDailyRevenueNote").textContent=Number(dailyRevenue.todayDailyAttendance||0).toLocaleString("en-KE")+" Daily-plan check-in(s) today";
+    $("monthDailyRevenue").textContent=money(dailyRevenue.monthRevenue);
+    $("monthDailyRevenueNote").textContent=Number(dailyRevenue.monthDailyAttendance||0).toLocaleString("en-KE")+" Daily-plan check-in(s) this month";
     const expired=members.filter(isExpired).length, noExpiry=members.filter(m=>!m.expiresOn).length, active=members.length-expired-noExpiry;
     $("statusSummary").innerHTML='<div class="actions"><span class="badge active">Active: '+active+'</span><span class="badge warn">Expiry not set: '+noExpiry+'</span><span class="badge inactive">Inactive: '+expired+'</span></div><p class="sub">Legacy records without an expiry date are shown separately in the member list.</p>';
     $("recentBody").innerHTML=members.slice(0,6).map(m=>'<tr><td>'+safe(m.name)+'</td><td>'+safe(m.id)+'</td><td>'+safe(m.phone)+'</td><td>'+safe(m.gender||"Not recorded")+'</td><td>'+safe(m.plan)+'</td><td>'+dateOnly(m.regDate)+'</td></tr>').join("")||'<tr><td colspan="5" class="empty">No members registered yet.</td></tr>';
@@ -481,8 +485,8 @@
   }
   async function loadReceiptBranding(){try{const r=await fetch("/api/site-settings");if(r.ok){const s=await r.json();brandLogo=s.logo||"";}}catch(e){}}
   async function refresh(){
-    const results=await Promise.all([api("/api/members"),api("/api/payments"),api("/api/attendance")]);
-    members=results[0];payments=results[1];attendance=results[2];
+    const results=await Promise.all([api("/api/members"),api("/api/payments"),api("/api/attendance"),api("/api/attendance/revenue-summary")]);
+    members=results[0];payments=results[1];attendance=results[2];dailyRevenue=results[3]||dailyRevenue;
     renderOverview();renderMembers();populateMemberSelects();renderWeightTracker();renderPayments();renderReceipts();renderAttendance();
   }
   document.querySelectorAll('input[name="paymentMode"]').forEach(r=>r.addEventListener("change",()=>{if(r.checked) $("pMethod").value=r.value;}));

@@ -109,9 +109,9 @@ function registerFinanceShopRoutes(app,pool,requireAdmin,requireDatabase) {
           FROM generate_series(${startDate}::timestamp,(${endDate}::timestamp-INTERVAL '1 day'),INTERVAL '1 day') AS d(calendar_date)
           LEFT JOIN (SELECT (check_in AT TIME ZONE 'Africa/Nairobi')::date AS attendance_date,COUNT(*)::int people FROM attendance
             WHERE (check_in AT TIME ZONE 'Africa/Nairobi')::date >= ${startDate} AND (check_in AT TIME ZONE 'Africa/Nairobi')::date < ${endDate} GROUP BY 1) a ON a.attendance_date=d.calendar_date::date
-          LEFT JOIN (SELECT (paid_at AT TIME ZONE 'Africa/Nairobi')::date AS payment_date,SUM(amount) daily_income,COUNT(*)::int payers FROM payments
-            WHERE payment_type='membership' AND plan_at_payment='Daily'
-            AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date >= ${startDate} AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date < ${endDate} GROUP BY 1) p ON p.payment_date=d.calendar_date::date
+          LEFT JOIN (SELECT (check_in AT TIME ZONE 'Africa/Nairobi')::date AS payment_date,SUM(daily_revenue_amount) daily_income,COUNT(*) FILTER (WHERE daily_revenue_amount>0)::int payers FROM attendance
+            WHERE plan_at_checkin='Daily' AND daily_revenue_amount>0
+            AND (check_in AT TIME ZONE 'Africa/Nairobi')::date >= ${startDate} AND (check_in AT TIME ZONE 'Africa/Nairobi')::date < ${endDate} GROUP BY 1) p ON p.payment_date=d.calendar_date::date
           ORDER BY d.calendar_date
         `),
         pool.query(`SELECT category,COUNT(*)::int AS entries,SUM(amount)::numeric(12,2) AS total FROM gym_expenses WHERE expense_date >= ${startDate} AND expense_date < ${endDate} GROUP BY category ORDER BY category`),
@@ -125,7 +125,7 @@ function registerFinanceShopRoutes(app,pool,requireAdmin,requireDatabase) {
           AND (moved_at AT TIME ZONE 'Africa/Nairobi')::date >= ${startDate} AND (moved_at AT TIME ZONE 'Africa/Nairobi')::date < ${endDate}`)
       ]);
       const sum=rows=>rows.reduce((n,r)=>n+Number(r.total||0),0);
-      const daily=sum(income.rows.filter(r=>r.paymentType==="membership"&&r.plan==="Daily"));
+      const daily=attendance.rows.reduce((total,row)=>total+Number(row.dailyIncome||0),0);
       const weekly=sum(income.rows.filter(r=>r.paymentType==="membership"&&r.plan==="Weekly"));
       const monthly=sum(income.rows.filter(r=>r.paymentType==="membership"&&r.plan==="Monthly"));
       const registration=sum(income.rows.filter(r=>r.paymentType==="registration"));
