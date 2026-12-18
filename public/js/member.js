@@ -1,5 +1,6 @@
 const money=n=>"KSh "+Number(n||0).toLocaleString("en-KE",{maximumFractionDigits:2});
 const date=v=>v?new Date(v).toLocaleDateString("en-KE",{day:"2-digit",month:"short",year:"numeric"}):"Not set";
+const monthLabel=v=>{if(!/^\d{4}-\d{2}$/.test(String(v||"")))return String(v||"");const [y,m]=v.split("-").map(Number);return new Date(y,m-1,1).toLocaleDateString("en-KE",{month:"long",year:"numeric"});};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function api(url){const r=await fetch(url);const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"Could not load information.");return d;}
 function renderGoalPhotos(items){
@@ -105,7 +106,10 @@ async function load(){
   document.getElementById("workouts").innerHTML=workouts.length?workouts.map(w=>"<div class='item'><b>"+esc(w.title)+"</b><p class='muted'>"+esc(w.schedule)+"</p><p>"+esc(w.details)+"</p></div>").join(""):"No workout plan has been assigned yet.";
   document.getElementById("announcements").innerHTML=announcements.length?announcements.map(a=>"<div class='item'><b>"+esc(a.title)+"</b><p>"+esc(a.body)+"</p></div>").join(""):"No current announcements.";
   const weights=Array.isArray(dash.weights)?dash.weights:[];
-  document.getElementById("progress").innerHTML=weights.length?"<div class='scroll'><table><thead><tr><th>Date</th><th>Weight</th></tr></thead><tbody>"+weights.slice().reverse().map(w=>"<tr><td>"+date(w.date)+"</td><td>"+Number(w.weight).toFixed(2)+" kg</td></tr>").join("")+"</tbody></table></div>":"No weight records yet.";
+  const weightProgress=weights.length?"<h3 style='font-size:14px;margin:12px 0 7px;color:#7650B8'>WEIGHT HISTORY</h3><div class='scroll'><table><thead><tr><th>Date</th><th>Weight</th></tr></thead><tbody>"+weights.slice().reverse().map(w=>"<tr><td>"+date(w.date)+"</td><td>"+Number(w.weight).toFixed(2)+" kg</td></tr>").join("")+"</tbody></table></div>":"<p class='empty'>No weight records yet.</p>";
+  const monthlyAttendance=Array.isArray(dash.monthlyAttendance)?dash.monthlyAttendance:[];
+  const attendanceProgress=monthlyAttendance.length?"<h3 style='font-size:14px;margin:18px 0 7px;color:#168653'>MONTHLY ATTENDANCE SUMMARY</h3><div class='scroll'><table><thead><tr><th>Month</th><th>Sessions attended</th></tr></thead><tbody>"+monthlyAttendance.map(a=>"<tr><td>"+esc(monthLabel(a.month))+"</td><td><b>"+Number(a.sessions||0)+"</b></td></tr>").join("")+"</tbody></table></div>":"<p class='empty'>No monthly attendance records yet.</p>";
+  document.getElementById("progress").innerHTML=weightProgress+attendanceProgress;
   if(m.mustChangePassword)document.getElementById("passwordModal").classList.remove("hidden");
  }catch(e){if(e.message.includes("sign in"))location.replace("/member-login.html");else document.querySelector("main").insertAdjacentHTML("afterbegin","<p class='error'>"+esc(e.message)+"</p>");}
 }
