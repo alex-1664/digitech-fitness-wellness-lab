@@ -31,7 +31,16 @@ button{border:0;cursor:pointer;font-weight:700}.primary{background:var(--orange)
 .choice input{width:18px;height:18px;margin:0;accent-color:var(--orange);flex:0 0 auto}
 .field textarea{padding:11px;border:1px solid var(--line);border-radius:8px;width:100%;font-size:14px;font-family:Arial,sans-serif;min-height:74px;resize:vertical}
 @media(max-width:560px){.check-grid{grid-template-columns:1fr}}
-#membersBody tr:nth-child(odd) td{background:#e3f2fd}#membersBody tr:nth-child(even) td{background:#fff}#membersBody td.member-row-number{font-weight:900;color:#111!important;text-align:center;width:48px}</style>
+#membersBody tr:nth-child(odd) td{background:#e3f2fd}#membersBody tr:nth-child(even) td{background:#fff}#membersBody td.member-row-number{font-weight:900;color:#111!important;text-align:center;width:48px}
+/* Excel-style grid for the complete registered-members directory */
+#page-members .table-wrap{border:1px solid #c8ced8;border-radius:8px}
+#page-members table{border-collapse:collapse;min-width:920px}
+#page-members thead th{border:1px solid #c8ced8!important;background:#f47721!important;color:#fff!important}
+#page-members tbody td{border:1px solid #c8ced8!important;padding:11px 10px}
+#page-members tbody tr:nth-child(odd) td{background:#e3f2fd}
+#page-members tbody tr:nth-child(even) td{background:#fff}
+#page-members tbody tr:hover td{background:#fff0e6}
+#page-members tbody td:first-child{text-align:center;font-weight:800}</style>
 <link rel="stylesheet" href="/css/digitech-theme.css?v=2">
 <style>
 .attendance-intro{display:flex;align-items:center;justify-content:space-between;gap:14px}
