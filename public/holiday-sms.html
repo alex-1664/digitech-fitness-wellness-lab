@@ -11,7 +11,7 @@ h1{font-size:21px;margin:0}main{max-width:1050px;margin:24px auto;padding:0 16px
 .panel{background:#fff;border:1px solid var(--line);border-radius:13px;padding:18px;margin-bottom:17px;box-shadow:0 2px 8px #1d29390a}
 .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.stat{background:#fff7f0;border:1px solid #ffdfc8;border-radius:10px;padding:14px}.stat strong{display:block;font-size:25px;margin-top:6px}
 label{font-weight:700;font-size:14px;display:block;margin:12px 0 7px}textarea{width:100%;min-height:145px;resize:vertical;padding:13px;border:1px solid #d8dde5;border-radius:9px;font:15px/1.5 Arial,sans-serif}
-button,.link{border:0;border-radius:8px;padding:11px 15px;font-weight:700;cursor:pointer;text-decoration:none;display:inline-block}.primary{background:var(--orange);color:#fff}.secondary{background:#eef1f5;color:var(--ink)}button:disabled{opacity:.55;cursor:wait}
+button,.link{border:0;border-radius:8px;padding:11px 15px;font-weight:700;cursor:pointer;text-decoration:none;display:inline-block}.resend-btn{padding:7px 10px;background:#fff0e5;color:#a84b08;border:1px solid #f5c49e;font-size:12px}.resend-btn:disabled{opacity:.5;cursor:wait}.primary{background:var(--orange);color:#fff}.secondary{background:#eef1f5;color:var(--ink)}button:disabled{opacity:.55;cursor:wait}
 .preview{white-space:pre-wrap;background:#f8fafc;border:1px dashed #cbd2dc;padding:13px;border-radius:9px;min-height:65px;font-size:14px}
 .actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:13px}.notice{background:#fff8e8;border-left:4px solid #e7a12b;padding:11px 13px;border-radius:6px;font-size:13px;line-height:1.5}
 .table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:620px;font-size:13px}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line)}th{background:var(--orange);color:#fff;text-transform:uppercase;font-size:11px}
@@ -37,7 +37,7 @@ button,.link{border:0;border-radius:8px;padding:11px 15px;font-weight:700;cursor
 </section>
 <section class="panel">
 <h2 style="margin:0 0 7px">Recent holiday SMS</h2><p class="muted">Each message is tracked separately. Delivered means EgoSMS confirmed delivery; Not delivered means delivery failed. Awaiting report means EgoSMS accepted the SMS but has not yet sent a delivery confirmation.</p>
-<div class="table-wrap"><table><thead><tr><th>Date</th><th>Member</th><th>Phone</th><th>Delivery status</th><th>Status updated</th><th>Message</th></tr></thead><tbody id="history"><tr><td colspan="6">Loading…</td></tr></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th>Date</th><th>Member</th><th>Phone</th><th>Delivery status</th><th>Status updated</th><th>Message</th><th>Action</th></tr></thead><tbody id="history"><tr><td colspan="7">Loading…</td></tr></tbody></table></div>
 </section>
 </main>
 <script>
@@ -51,13 +51,27 @@ async function loadSummary(){
     const r=await fetch("/api/holiday-sms/summary");const data=await r.json();
     if(!r.ok)throw new Error(data.error||"Could not load SMS information.");
     $("memberCount").textContent=data.totalMembers;$("phoneCount").textContent=data.membersWithPhone;
-    $("history").innerHTML=data.history.length?data.history.map(row=>'<tr><td>'+new Date(row.sentAt).toLocaleString()+'</td><td>'+escapeHtml(row.name)+'</td><td>'+escapeHtml(row.phone)+'</td><td class="status '+escapeHtml(row.status)+'">'+deliveryLabel(row.status)+'</td><td>'+(row.deliveryStatusAt?new Date(row.deliveryStatusAt).toLocaleString():"—")+'</td><td title="'+escapeHtml(row.message)+'">'+escapeHtml(row.message.length>75?row.message.slice(0,75)+"…":row.message)+'</td></tr>').join(""):'<tr><td colspan="5">No holiday SMS sent yet.</td></tr>';
+    $("history").innerHTML=data.history.length?data.history.map(row=>'<tr><td>'+new Date(row.sentAt).toLocaleString()+'</td><td>'+escapeHtml(row.name)+'</td><td>'+escapeHtml(row.phone)+'</td><td class="status '+escapeHtml(row.status)+'">'+deliveryLabel(row.status)+'</td><td>'+(row.deliveryStatusAt?new Date(row.deliveryStatusAt).toLocaleString():"—")+'</td><td title="'+escapeHtml(row.message)+'">'+escapeHtml(row.message.length>75?row.message.slice(0,75)+"…":row.message)+'</td><td>'+(["failed","undelivered"].includes(String(row.status).toLowerCase())?'<button class="resend-btn" data-resend-id="'+Number(row.id)+'">↻ Resend</button>':(String(row.status).toLowerCase()==="resent"?"New attempt created":"—"))+'</td></tr>').join(""):'<tr><td colspan="5">No holiday SMS sent yet.</td></tr>';
   }catch(e){$("history").innerHTML='<tr><td colspan="5">'+escapeHtml(e.message)+'</td></tr>';}
   $("refreshBtn").disabled=false;
 }
-function deliveryLabel(status){return ({delivered:"Delivered",undelivered:"Not delivered",failed:"Failed to send",submitted:"Awaiting delivery report",sending:"Processing"})[String(status||"").toLowerCase()]||"Unknown";}
+function deliveryLabel(status){return ({delivered:"Delivered",undelivered:"Not delivered",failed:"Failed to send",submitted:"Awaiting delivery report",sending:"Processing",resent:"Resent — see new entry"})[String(status||"").toLowerCase()]||"Unknown";}
 function escapeHtml(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 $("refreshBtn").addEventListener("click",loadSummary);
+$("history").addEventListener("click",async event=>{
+  const button=event.target.closest("[data-resend-id]");
+  if(!button)return;
+  const id=button.dataset.resendId;
+  if(!confirm("Resend this SMS to this member only? The original message will be used and your EgoSMS balance will be charged."))return;
+  button.disabled=true;button.textContent="Sending…";
+  try{
+    const r=await fetch("/api/holiday-sms/"+encodeURIComponent(id)+"/resend",{method:"POST"});
+    const data=await r.json();
+    if(!r.ok)throw new Error(data.error||"Could not resend SMS.");
+    $("sendStatus").textContent=data.message;
+    await loadSummary();
+  }catch(e){alert(e.message);button.disabled=false;button.textContent="↻ Resend";}
+});
 $("sendBtn").addEventListener("click",async()=>{
   const text=message.value.trim();if(!text){alert("Please enter your SMS message.");return;}
   if(!confirm("Send this message to ALL registered members? This will use your EgoSMS balance."))return;
