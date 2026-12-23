@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Holiday & Bulk SMS | DigiTech</title>
+<style>
+:root{--orange:#f47721;--ink:#172033;--muted:#687386;--line:#e6e9ef;--bg:#f5f6f8}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Arial,sans-serif}
+header{background:#fff;border-bottom:1px solid var(--line);padding:17px 22px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:21px;margin:0}main{max-width:1050px;margin:24px auto;padding:0 16px}.muted{color:var(--muted);font-size:13px;line-height:1.5}
+.panel{background:#fff;border:1px solid var(--line);border-radius:13px;padding:18px;margin-bottom:17px;box-shadow:0 2px 8px #1d29390a}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.stat{background:#fff7f0;border:1px solid #ffdfc8;border-radius:10px;padding:14px}.stat strong{display:block;font-size:25px;margin-top:6px}
+label{font-weight:700;font-size:14px;display:block;margin:12px 0 7px}textarea{width:100%;min-height:145px;resize:vertical;padding:13px;border:1px solid #d8dde5;border-radius:9px;font:15px/1.5 Arial,sans-serif}
+button,.link{border:0;border-radius:8px;padding:11px 15px;font-weight:700;cursor:pointer;text-decoration:none;display:inline-block}.primary{background:var(--orange);color:#fff}.secondary{background:#eef1f5;color:var(--ink)}button:disabled{opacity:.55;cursor:wait}
+.preview{white-space:pre-wrap;background:#f8fafc;border:1px dashed #cbd2dc;padding:13px;border-radius:9px;min-height:65px;font-size:14px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:13px}.notice{background:#fff8e8;border-left:4px solid #e7a12b;padding:11px 13px;border-radius:6px;font-size:13px;line-height:1.5}
+.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:620px;font-size:13px}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line)}th{background:var(--orange);color:#fff;text-transform:uppercase;font-size:11px}
+.status{font-weight:700}.submitted,.delivered{color:#238044}.failed,.undelivered{color:#b93825}.small{font-size:12px;color:var(--muted)}
+@media(max-width:600px){header{padding:14px}h1{font-size:18px}.stats{grid-template-columns:1fr}main{margin:16px auto}}
+</style></head>
+<body>
+<header><div><h1>🎉 Holiday & Bulk SMS</h1><div class="muted">DigiTech Fitness & Wellness Gym · Admin</div></div><a class="link secondary" href="/dashboard.html">← Dashboard</a></header>
+<main>
+<section class="stats">
+<div class="stat"><span class="muted">Registered members</span><strong id="memberCount">—</strong></div>
+<div class="stat"><span class="muted">Members with phone numbers</span><strong id="phoneCount">—</strong></div>
+</section>
+<section class="panel" style="margin-top:17px">
+<h2 style="margin:0 0 7px">Send a holiday announcement</h2>
+<p class="muted">Send one message to every registered member. Names can be personalised using <b>[Member Name]</b>. Messages are sent individually through the configured EgoSMS account.</p>
+<div class="notice">Please check your message carefully before sending. Sending SMS uses your EgoSMS balance. Members with invalid or missing phone numbers will be recorded as failed.</div>
+<label for="message">SMS message</label>
+<textarea id="message" maxlength="1000">Dear [Member Name], DigiTech Fitness & Wellness Gym wishes you a Merry Christmas! Please note that the gym will be CLOSED on 25th & 26th December and 1st January. Wishing you and your loved ones joy, peace and a blessed New Year!</textarea>
+<div class="small"><span id="charCount">0</span>/1,000 characters · Personalised for each member</div>
+<label>Message preview</label><div class="preview" id="preview"></div>
+<div class="actions"><button class="primary" id="sendBtn">Send SMS to All Members</button><button class="secondary" id="refreshBtn">Refresh history</button><span class="small" id="sendStatus" role="status"></span></div>
+</section>
+<section class="panel">
+<h2 style="margin:0 0 7px">Recent holiday SMS</h2><p class="muted">Shows SMS accepted by EgoSMS, delivery reports where available, and failed attempts.</p>
+<div class="table-wrap"><table><thead><tr><th>Date</th><th>Member</th><th>Phone</th><th>Status</th><th>Message</th></tr></thead><tbody id="history"><tr><td colspan="5">Loading…</td></tr></tbody></table></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const message=$("message");
+function updatePreview(){const value=message.value; $("charCount").textContent=value.length; $("preview").textContent=value.replace(/\[Member Name\]/gi,"Jane Member");}
+message.addEventListener("input",updatePreview);updatePreview();
+async function loadSummary(){
+  $("refreshBtn").disabled=true;
+  try{
+    const r=await fetch("/api/holiday-sms/summary");const data=await r.json();
+    if(!r.ok)throw new Error(data.error||"Could not load SMS information.");
+    $("memberCount").textContent=data.totalMembers;$("phoneCount").textContent=data.membersWithPhone;
+    $("history").innerHTML=data.history.length?data.history.map(row=>'<tr><td>'+new Date(row.sentAt).toLocaleString()+'</td><td>'+escapeHtml(row.name)+'</td><td>'+escapeHtml(row.phone)+'</td><td class="status '+escapeHtml(row.status)+'">'+escapeHtml(row.status)+'</td><td title="'+escapeHtml(row.message)+'">'+escapeHtml(row.message.length>75?row.message.slice(0,75)+"…":row.message)+'</td></tr>').join(""):'<tr><td colspan="5">No holiday SMS sent yet.</td></tr>';
+  }catch(e){$("history").innerHTML='<tr><td colspan="5">'+escapeHtml(e.message)+'</td></tr>';}
+  $("refreshBtn").disabled=false;
+}
+function escapeHtml(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+$("refreshBtn").addEventListener("click",loadSummary);
+$("sendBtn").addEventListener("click",async()=>{
+  const text=message.value.trim();if(!text){alert("Please enter your SMS message.");return;}
+  if(!confirm("Send this message to ALL registered members? This will use your EgoSMS balance."))return;
+  $("sendBtn").disabled=true;$("sendStatus").textContent="Sending messages… This may take a little while.";
+  try{
+    const r=await fetch("/api/holiday-sms/send",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:text})});
+    const data=await r.json();if(!r.ok)throw new Error(data.error||"SMS sending failed.");
+    $("sendStatus").textContent="Completed: "+data.submitted+" submitted, "+data.failed+" failed, out of "+data.total+" members.";
+    alert(data.message+"\nSubmitted: "+data.submitted+"\nFailed: "+data.failed+"\nTotal: "+data.total);
+    await loadSummary();
+  }catch(e){$("sendStatus").textContent=e.message;alert(e.message);}
+  $("sendBtn").disabled=false;
+});
+loadSummary();
+</script></body></html>
