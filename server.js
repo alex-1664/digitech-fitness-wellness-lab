@@ -978,7 +978,7 @@ app.post("/api/holiday-sms/send", requireAdmin, requireDatabase, async (req, res
     for (const member of members.rows) {
       let logId = null;
       try {
-        const personalized = template.replace(/\\[Member Name\\]/gi, member.name);
+        const personalized = template.replace(/\[Member Name\]/gi, member.name);
         const inserted = await pool.query(
           "INSERT INTO holiday_sms_log(member_id,message,status) VALUES($1,$2,'sending') RETURNING id",
           [member.member_id, personalized]
