@@ -1011,6 +1011,52 @@ app.post("/api/holiday-sms/send", requireAdmin, requireDatabase, async (req, res
   }
 });
 
+app.post("/api/holiday-sms/:id/resend", requireAdmin, requireDatabase, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid SMS record." });
+  if (!process.env.EGOSMS_API_USERNAME || !process.env.EGOSMS_API_PASSWORD || !process.env.EGOSMS_SENDER_ID) {
+    return res.status(503).json({ error: "EgoSMS is not fully configured in Render." });
+  }
+  try {
+    const original = await pool.query(
+      "SELECT h.id,h.member_id,h.message,h.status,m.name,m.phone FROM holiday_sms_log h JOIN members m ON m.member_id=h.member_id WHERE h.id=$1",
+      [id]
+    );
+    if (!original.rowCount) return res.status(404).json({ error: "SMS record not found." });
+    const old = original.rows[0];
+    if (!["failed", "undelivered"].includes(String(old.status).toLowerCase())) {
+      return res.status(409).json({ error: "Only failed or not-delivered SMS messages can be resent." });
+    }
+    const claimed = await pool.query(
+      "UPDATE holiday_sms_log SET status='resent' WHERE id=$1 AND status IN ('failed','undelivered') RETURNING id",
+      [id]
+    );
+    if (!claimed.rowCount) return res.status(409).json({ error: "This SMS has already been queued for a resend. Refresh the history." });
+    const inserted = await pool.query(
+      "INSERT INTO holiday_sms_log(member_id,message,status) VALUES($1,$2,'sending') RETURNING id",
+      [old.member_id, old.message]
+    );
+    const newId = inserted.rows[0].id;
+    try {
+      const provider = await sendEgoSms(old.phone, old.message);
+      await pool.query(
+        "UPDATE holiday_sms_log SET status='submitted',provider_reference=$2,provider_response=$3 WHERE id=$1",
+        [newId, provider.reference, provider.response]
+      );
+      return res.json({ ok: true, message: "Resend accepted by EgoSMS. Delivery confirmation is pending.", id: newId });
+    } catch (error) {
+      await pool.query(
+        "UPDATE holiday_sms_log SET status='failed',provider_response=$2 WHERE id=$1",
+        [newId, String(error.message || "SMS resend failed").slice(0, 1000)]
+      );
+      return res.status(502).json({ error: String(error.message || "SMS resend failed.").slice(0, 220) });
+    }
+  } catch (error) {
+    console.error("Holiday SMS resend failed:", error.message);
+    res.status(500).json({ error: "Could not resend this SMS. Please try again." });
+  }
+});
+
 app.get("/api/inactive-members", requireAdmin, requireDatabase, async (req, res) => {
   const allowed = [7, 14, 30, 60];
   const minDays = Number(req.query.minDays || 7);
