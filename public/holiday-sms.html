@@ -15,7 +15,7 @@ button,.link{border:0;border-radius:8px;padding:11px 15px;font-weight:700;cursor
 .preview{white-space:pre-wrap;background:#f8fafc;border:1px dashed #cbd2dc;padding:13px;border-radius:9px;min-height:65px;font-size:14px}
 .actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:13px}.notice{background:#fff8e8;border-left:4px solid #e7a12b;padding:11px 13px;border-radius:6px;font-size:13px;line-height:1.5}
 .table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:620px;font-size:13px}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line)}th{background:var(--orange);color:#fff;text-transform:uppercase;font-size:11px}
-.status{font-weight:700}.submitted,.delivered{color:#238044}.failed,.undelivered{color:#b93825}.small{font-size:12px;color:var(--muted)}
+.status{font-weight:700}.delivered{color:#238044}.failed,.undelivered{color:#b93825}.submitted,.sending{color:#9a6700}.small{font-size:12px;color:var(--muted)}
 @media(max-width:600px){header{padding:14px}h1{font-size:18px}.stats{grid-template-columns:1fr}main{margin:16px auto}}
 </style></head>
 <body>
@@ -36,8 +36,8 @@ button,.link{border:0;border-radius:8px;padding:11px 15px;font-weight:700;cursor
 <div class="actions"><button class="primary" id="sendBtn">Send SMS to All Members</button><button class="secondary" id="refreshBtn">Refresh history</button><span class="small" id="sendStatus" role="status"></span></div>
 </section>
 <section class="panel">
-<h2 style="margin:0 0 7px">Recent holiday SMS</h2><p class="muted">Shows SMS accepted by EgoSMS, delivery reports where available, and failed attempts.</p>
-<div class="table-wrap"><table><thead><tr><th>Date</th><th>Member</th><th>Phone</th><th>Status</th><th>Message</th></tr></thead><tbody id="history"><tr><td colspan="5">Loading…</td></tr></tbody></table></div>
+<h2 style="margin:0 0 7px">Recent holiday SMS</h2><p class="muted">Each message is tracked separately. Delivered means EgoSMS confirmed delivery; Not delivered means delivery failed. Awaiting report means EgoSMS accepted the SMS but has not yet sent a delivery confirmation.</p>
+<div class="table-wrap"><table><thead><tr><th>Date</th><th>Member</th><th>Phone</th><th>Delivery status</th><th>Status updated</th><th>Message</th></tr></thead><tbody id="history"><tr><td colspan="6">Loading…</td></tr></tbody></table></div>
 </section>
 </main>
 <script>
@@ -51,10 +51,11 @@ async function loadSummary(){
     const r=await fetch("/api/holiday-sms/summary");const data=await r.json();
     if(!r.ok)throw new Error(data.error||"Could not load SMS information.");
     $("memberCount").textContent=data.totalMembers;$("phoneCount").textContent=data.membersWithPhone;
-    $("history").innerHTML=data.history.length?data.history.map(row=>'<tr><td>'+new Date(row.sentAt).toLocaleString()+'</td><td>'+escapeHtml(row.name)+'</td><td>'+escapeHtml(row.phone)+'</td><td class="status '+escapeHtml(row.status)+'">'+escapeHtml(row.status)+'</td><td title="'+escapeHtml(row.message)+'">'+escapeHtml(row.message.length>75?row.message.slice(0,75)+"…":row.message)+'</td></tr>').join(""):'<tr><td colspan="5">No holiday SMS sent yet.</td></tr>';
+    $("history").innerHTML=data.history.length?data.history.map(row=>'<tr><td>'+new Date(row.sentAt).toLocaleString()+'</td><td>'+escapeHtml(row.name)+'</td><td>'+escapeHtml(row.phone)+'</td><td class="status '+escapeHtml(row.status)+'">'+deliveryLabel(row.status)+'</td><td>'+(row.deliveryStatusAt?new Date(row.deliveryStatusAt).toLocaleString():"—")+'</td><td title="'+escapeHtml(row.message)+'">'+escapeHtml(row.message.length>75?row.message.slice(0,75)+"…":row.message)+'</td></tr>').join(""):'<tr><td colspan="5">No holiday SMS sent yet.</td></tr>';
   }catch(e){$("history").innerHTML='<tr><td colspan="5">'+escapeHtml(e.message)+'</td></tr>';}
   $("refreshBtn").disabled=false;
 }
+function deliveryLabel(status){return ({delivered:"Delivered",undelivered:"Not delivered",failed:"Failed to send",submitted:"Awaiting delivery report",sending:"Processing"})[String(status||"").toLowerCase()]||"Unknown";}
 function escapeHtml(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 $("refreshBtn").addEventListener("click",loadSummary);
 $("sendBtn").addEventListener("click",async()=>{
