@@ -146,6 +146,20 @@ async function initializeDatabase() {
   await pool.query("CREATE INDEX IF NOT EXISTS member_reactivation_sms_member_date_idx ON member_reactivation_sms(member_id,sent_at DESC)");
   await pool.query("DROP INDEX IF EXISTS member_reactivation_sms_month_guard");
   await pool.query("CREATE UNIQUE INDEX member_reactivation_sms_month_guard ON member_reactivation_sms(member_id,sent_month) WHERE status IN ('sending','submitted','delivered','undelivered')");
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS holiday_sms_log (
+      id BIGSERIAL PRIMARY KEY,
+      member_id TEXT NOT NULL REFERENCES members(member_id) ON DELETE CASCADE,
+      message TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'sending',
+      provider_reference TEXT,
+      provider_response TEXT NOT NULL DEFAULT '',
+      delivery_status_at TIMESTAMPTZ,
+      sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query("CREATE INDEX IF NOT EXISTS holiday_sms_log_sent_at_idx ON holiday_sms_log(sent_at DESC)");
+  await pool.query("CREATE INDEX IF NOT EXISTS holiday_sms_log_provider_ref_idx ON holiday_sms_log(provider_reference)");
   await pool.query("CREATE TABLE IF NOT EXISTS site_settings (key TEXT PRIMARY KEY, value JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await pool.query(`
     CREATE TABLE IF NOT EXISTS website_pageviews (
@@ -932,6 +946,71 @@ async function sendEgoSms(phone, message) {
   return { reference: data.MsgFollowUpUniqueCode || null, response: JSON.stringify(data).slice(0, 1000) };
 }
 
+app.get("/api/holiday-sms/summary", requireAdmin, requireDatabase, async (req, res) => {
+  try {
+    const [members, history] = await Promise.all([
+      pool.query("SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE phone IS NOT NULL AND BTRIM(phone) <> '')::int AS with_phone FROM members"),
+      pool.query(`
+        SELECT h.id, h.member_id AS "memberId", m.name, m.phone, h.message, h.status,
+          h.provider_reference AS "providerReference", h.sent_at AS "sentAt",
+          h.delivery_status_at AS "deliveryStatusAt"
+        FROM holiday_sms_log h JOIN members m ON m.member_id=h.member_id
+        ORDER BY h.sent_at DESC LIMIT 100
+      `)
+    ]);
+    res.json({ totalMembers: members.rows[0].total, membersWithPhone: members.rows[0].with_phone, history: history.rows });
+  } catch (error) {
+    console.error("Holiday SMS summary failed:", error.message);
+    res.status(500).json({ error: "Could not load holiday SMS information." });
+  }
+});
+
+app.post("/api/holiday-sms/send", requireAdmin, requireDatabase, async (req, res) => {
+  const template = String(req.body.message || "").trim();
+  if (!template || template.length > 1000) return res.status(400).json({ error: "Enter an SMS message of up to 1,000 characters." });
+  if (!process.env.EGOSMS_API_USERNAME || !process.env.EGOSMS_API_PASSWORD || !process.env.EGOSMS_SENDER_ID) {
+    return res.status(503).json({ error: "EgoSMS is not fully configured in Render." });
+  }
+  try {
+    const members = await pool.query("SELECT member_id,name,phone FROM members ORDER BY LOWER(name)");
+    if (!members.rowCount) return res.status(400).json({ error: "There are no registered members to message." });
+    const results = [];
+    for (const member of members.rows) {
+      let logId = null;
+      try {
+        const personalized = template.replace(/\\[Member Name\\]/gi, member.name);
+        const inserted = await pool.query(
+          "INSERT INTO holiday_sms_log(member_id,message,status) VALUES($1,$2,'sending') RETURNING id",
+          [member.member_id, personalized]
+        );
+        logId = inserted.rows[0].id;
+        const provider = await sendEgoSms(member.phone, personalized);
+        await pool.query(
+          "UPDATE holiday_sms_log SET status='submitted',provider_reference=$2,provider_response=$3 WHERE id=$1",
+          [logId, provider.reference, provider.response]
+        );
+        results.push({ memberId: member.member_id, name: member.name, status: "submitted" });
+      } catch (error) {
+        if (logId) await pool.query(
+          "UPDATE holiday_sms_log SET status='failed',provider_response=$2 WHERE id=$1",
+          [logId, String(error.message || "SMS failed").slice(0, 1000)]
+        ).catch(() => {});
+        results.push({ memberId: member.member_id, name: member.name, status: "failed", message: String(error.message || "SMS failed").slice(0, 220) });
+      }
+    }
+    res.json({
+      message: "Holiday SMS processing completed.",
+      total: results.length,
+      submitted: results.filter(row => row.status === "submitted").length,
+      failed: results.filter(row => row.status === "failed").length,
+      results
+    });
+  } catch (error) {
+    console.error("Holiday SMS send failed:", error.message);
+    res.status(500).json({ error: "Could not send holiday SMS. Please try again." });
+  }
+});
+
 app.get("/api/inactive-members", requireAdmin, requireDatabase, async (req, res) => {
   const allowed = [7, 14, 30, 60];
   const minDays = Number(req.query.minDays || 7);
@@ -1046,7 +1125,11 @@ app.post("/api/egosms/transaction-status", async (req, res) => {
       "UPDATE member_reactivation_sms SET status=$2,delivery_status_at=COALESCE($3::timestamptz,NOW()),provider_response=LEFT(COALESCE(provider_response,'') || ' | Delivery report: ' || $4,1000) WHERE provider_reference=$1 RETURNING id",
       [code, delivered ? "delivered" : "undelivered", req.body.deliveryDate || null, status]
     );
-    res.status(200).json({ ok: true, updated: result.rowCount });
+    const holidayResult = await pool.query(
+      "UPDATE holiday_sms_log SET status=$2,delivery_status_at=COALESCE($3::timestamptz,NOW()),provider_response=LEFT(COALESCE(provider_response,'') || ' | Delivery report: ' || $4,1000) WHERE provider_reference=$1 RETURNING id",
+      [code, delivered ? "delivered" : "undelivered", req.body.deliveryDate || null, status]
+    );
+    res.status(200).json({ ok: true, updated: result.rowCount + holidayResult.rowCount });
   } catch (error) {
     console.error("EgoSMS delivery report failed:", error.message);
     res.status(200).json({ ok: false });
@@ -1139,6 +1222,7 @@ app.post("/api/chat", chatRateLimit, async (req, res) => {
   }
 });
 
+app.get("/holiday-sms.html", (req,res) => isAuthenticated(req) ? res.sendFile(path.join(PUBLIC_DIR,"holiday-sms.html")) : res.redirect("/login.html"));
 app.get("/attendance-qr.html", (req,res) => isAuthenticated(req) ? res.sendFile(path.join(PUBLIC_DIR,"attendance-qr.html")) : res.redirect("/login.html"));
 app.get("/finance.html", (req,res) => isAuthenticated(req) ? res.sendFile(path.join(PUBLIC_DIR,"finance.html")) : res.redirect("/login.html"));
 app.get("/shop-admin.html", (req,res) => isAuthenticated(req) ? res.sendFile(path.join(PUBLIC_DIR,"shop-admin.html")) : res.redirect("/login.html"));
