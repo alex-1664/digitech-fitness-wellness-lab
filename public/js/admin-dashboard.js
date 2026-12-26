@@ -404,6 +404,7 @@
     return p.paymentType==="membership"?"Gym subscription":"Other gym payment";
   }
   async function downloadReceipt(p){
+    if(!brandLogo) await loadReceiptBranding();
     if(!window.jspdf||!window.jspdf.jsPDF){toast("Receipt PDF tool is still loading. Refresh and try again.");return;}
     const {jsPDF}=window.jspdf,doc=new jsPDF({unit:"mm",format:"a6",orientation:"portrait"});
     const W=105,amount=Math.max(0,Number(p.receiptAmount??p.amount??0)),method=String(p.receiptMethod||p.method||"Cash");
@@ -436,7 +437,7 @@
     }
     doc.setTextColor(...green);doc.setFont("helvetica","bold");doc.setFontSize(7.1);doc.text("DIGITECH FITNESS & WELLNESS LAB",26,10.3);
     doc.setFontSize(5.4);doc.setFont("helvetica","normal");doc.text("Ishiara Branch, Embu County, Kenya",26,14.3);
-    doc.setFontSize(4.9);doc.text("Phone: 0701 055 560",26,18.1);
+    doc.setFontSize(4.1);doc.text("Phone: 0701 055 560  |  Web: digitech-fitness-wellness-lab.onrender.com",26,18.1);
     doc.setFontSize(4.2);doc.setTextColor(...muted);doc.text("Where Sweat Writes Success — Grind. Grow. Glow.",26,22.1);
     line(6,25,99,25,orange,0.7);
     doc.setFillColor(...orange);doc.roundedRect(6,27,93,8,1.2,1.2,"F");
