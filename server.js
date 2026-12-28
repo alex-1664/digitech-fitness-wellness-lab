@@ -60,6 +60,10 @@ async function initializeDatabase() {
   await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS members_name_unique_ci ON members (LOWER(name))");
 
   await pool.query("ALTER TABLE members ADD COLUMN IF NOT EXISTS membership_start_date DATE");
+  await pool.query("ALTER TABLE members ADD COLUMN IF NOT EXISTS member_since DATE");
+  await pool.query("UPDATE members SET member_since=COALESCE(member_since,membership_start_date,reg_date) WHERE member_since IS NULL");
+  await pool.query("ALTER TABLE members ALTER COLUMN member_since SET DEFAULT CURRENT_DATE");
+  await pool.query("ALTER TABLE members ALTER COLUMN member_since SET NOT NULL");
   await pool.query("UPDATE members SET membership_start_date=reg_date WHERE membership_start_date IS NULL");
   await pool.query("ALTER TABLE members ALTER COLUMN membership_start_date SET DEFAULT CURRENT_DATE");
   await pool.query("ALTER TABLE members ALTER COLUMN membership_start_date SET NOT NULL");
@@ -343,6 +347,7 @@ function toMember(row) {
     amount: Number(row.membership_fee),
     regDate: row.reg_date,
     membershipStartDate: row.membership_start_date,
+    memberSince: row.member_since || row.membership_start_date || row.reg_date,
     expiresOn: row.expires_on || null,
     photo: row.photo || "",
     weights: row.weights || []
@@ -369,14 +374,16 @@ function normalizeMember(input) {
   const regFee = Number(m.regFee || 0);  const membershipFee = Number(m.membershipFee ?? m.amount ?? 0);
   const photo = typeof m.photo === "string" ? m.photo : "";
   const membershipStartDate = String(m.membershipStartDate || m.membership_start_date || new Date().toISOString().slice(0,10));
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(membershipStartDate) || Number.isNaN(Date.parse(membershipStartDate+"T00:00:00Z"))) throw new Error("Choose a valid membership start date.");
+  const memberSince = String(m.memberSince || m.member_since || membershipStartDate);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(membershipStartDate) || Number.isNaN(Date.parse(membershipStartDate+"T00:00:00Z"))) throw new Error("Choose a valid membership coverage start date.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(memberSince) || Number.isNaN(Date.parse(memberSince+"T00:00:00Z")) || memberSince > new Date().toISOString().slice(0,10)) throw new Error("Choose a valid first day at the gym (today or earlier).");
   if (!id || !name || !phone || !emergencyName || !emergencyPhone) throw new Error("Complete all required member details.");
   if (!["Male", "Female"].includes(gender)) throw new Error("Choose Male or Female for member gender.");
   if (!["","Yes","No"].includes(medicalConditionStatus) || !["","Yes","No"].includes(medicationStatus)) throw new Error("Choose Yes or No for the health questions, or leave them unanswered.");
   if (!["Daily", "Weekly", "Monthly"].includes(plan)) throw new Error("Choose a valid membership plan.");
   if (![weight, regFee, membershipFee].every(Number.isFinite) || weight < 0 || regFee < 0 || membershipFee < 0) throw new Error("Enter valid amounts and weight.");
   if (photo.length > 3_500_000) throw new Error("Member photo is too large. Please use a smaller image.");
-  return { id, name, phone, gender, medicalConditionStatus, medicalConditions, medicalConditionDetails, medicationStatus, injuries, fitnessGoals, emergencyName, emergencyPhone, plan, weight, regFee, membershipFee, membershipStartDate, photo };
+  return { id, name, phone, gender, medicalConditionStatus, medicalConditions, medicalConditionDetails, medicationStatus, injuries, fitnessGoals, emergencyName, emergencyPhone, plan, weight, regFee, membershipFee, membershipStartDate, memberSince, photo };
 }
 
 async function sendRegistrationSms(member) {
@@ -435,9 +442,9 @@ app.post(["/add-member", "/api/members"], requireAdmin, requireDatabase, async (
   try {
     await client.query("BEGIN");
     const result = await client.query(
-      `INSERT INTO members (member_id,name,phone,gender,emergency_name,emergency_phone,weight,plan,registration_fee,membership_fee,reg_date,membership_start_date,photo,weights,expires_on,medical_condition_status,medical_conditions,medical_condition_details,medication_status,injuries,fitness_goals)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CURRENT_DATE,$11::date,$12,$13::jsonb,CASE WHEN $10::numeric > 0 THEN CASE WHEN $8::text='Monthly' THEN (($14||'-01')::date+INTERVAL '1 month - 1 day')::date ELSE $11::date + CASE $8::text WHEN 'Daily' THEN 1 ELSE 7 END END ELSE NULL END,$15,$16::jsonb,$17,$18,$19,$20::jsonb) RETURNING *`,
-      [m.id,m.name,m.phone,m.gender,m.emergencyName,m.emergencyPhone,m.weight,m.plan,m.regFee,m.membershipFee,m.membershipStartDate,m.photo || null,JSON.stringify(weights),subscriptionMonth || null,m.medicalConditionStatus,JSON.stringify(m.medicalConditions),m.medicalConditionDetails,m.medicationStatus,m.injuries,JSON.stringify(m.fitnessGoals)]
+      `INSERT INTO members (member_id,name,phone,gender,emergency_name,emergency_phone,weight,plan,registration_fee,membership_fee,reg_date,membership_start_date,member_since,photo,weights,expires_on,medical_condition_status,medical_conditions,medical_condition_details,medication_status,injuries,fitness_goals)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CURRENT_DATE,$11::date,$12::date,$13,$14::jsonb,CASE WHEN $10::numeric > 0 THEN CASE WHEN $8::text='Monthly' THEN (($15||'-01')::date+INTERVAL '1 month - 1 day')::date ELSE $11::date + CASE $8::text WHEN 'Daily' THEN 1 ELSE 7 END END ELSE NULL END,$16,$17::jsonb,$18,$19,$20,$21::jsonb) RETURNING *`,
+      [m.id,m.name,m.phone,m.gender,m.emergencyName,m.emergencyPhone,m.weight,m.plan,m.regFee,m.membershipFee,m.membershipStartDate,m.memberSince,m.photo || null,JSON.stringify(weights),subscriptionMonth || null,m.medicalConditionStatus,JSON.stringify(m.medicalConditions),m.medicalConditionDetails,m.medicationStatus,m.injuries,JSON.stringify(m.fitnessGoals)]
     );
     if (m.regFee > 0) await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference,plan_at_payment,registration_month) VALUES($1,$2,'registration','Opening balance','Registration at sign-up',$3,TO_CHAR($4::date,'YYYY-MM'))",[m.id,m.regFee,m.plan,m.membershipStartDate]);
     if (m.membershipFee > 0) await client.query("INSERT INTO payments(member_id,amount,payment_type,method,reference,plan_at_payment,subscription_month) VALUES($1,$2,'membership','Opening balance','Membership at sign-up',$3,$4)",[m.id,m.membershipFee,m.plan,m.plan==="Monthly"?subscriptionMonth:null]);
@@ -485,9 +492,9 @@ app.put("/update-member/:id", requireAdmin, requireDatabase, async (req, res) =>
            UNION ALL SELECT jsonb_build_object('date',$19::text,'weight',$7::numeric)
          ) history)
        ELSE weights END,plan=$8,
-       registration_fee=$9,membership_fee=$10,membership_start_date=$11::date,expires_on=CASE WHEN $10::numeric > 0 THEN $11::date + CASE $8::text WHEN 'Daily' THEN 1 WHEN 'Weekly' THEN 7 ELSE 30 END ELSE NULL END,photo=COALESCE($12,photo),medical_condition_status=$13,medical_conditions=$14::jsonb,medical_condition_details=$15,medication_status=$16,injuries=$17,fitness_goals=$18,updated_at=NOW()
+       registration_fee=$9,membership_fee=$10,membership_start_date=$11::date,member_since=$20::date,expires_on=CASE WHEN $10::numeric > 0 THEN $11::date + CASE $8::text WHEN 'Daily' THEN 1 WHEN 'Weekly' THEN 7 ELSE 30 END ELSE NULL END,photo=COALESCE($12,photo),medical_condition_status=$13,medical_conditions=$14::jsonb,medical_condition_details=$15,medication_status=$16,injuries=$17,fitness_goals=$18,updated_at=NOW()
        WHERE member_id=$1 RETURNING *`,
-      [m.id,m.name,m.phone,m.gender,m.emergencyName,m.emergencyPhone,m.weight,m.plan,m.regFee,m.membershipFee,m.membershipStartDate,m.photo || null,m.medicalConditionStatus,JSON.stringify(m.medicalConditions),m.medicalConditionDetails,m.medicationStatus,m.injuries,JSON.stringify(m.fitnessGoals),weightDate]
+      [m.id,m.name,m.phone,m.gender,m.emergencyName,m.emergencyPhone,m.weight,m.plan,m.regFee,m.membershipFee,m.membershipStartDate,m.photo || null,m.medicalConditionStatus,JSON.stringify(m.medicalConditions),m.medicalConditionDetails,m.medicationStatus,m.injuries,JSON.stringify(m.fitnessGoals),weightDate,m.memberSince]
     );
     if (!result.rowCount) return res.status(404).json({ error: "Member not found." });
     res.json({ message: "Member updated.", member: toMember(result.rows[0]) });
