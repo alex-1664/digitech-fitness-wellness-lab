@@ -489,6 +489,7 @@
     const c=checks[selected];doc.setDrawColor(15,55,130);doc.setLineWidth(.65);
     doc.line(c.x,c.y,c.x+1.2,c.y+1.2);doc.line(c.x+1.2,c.y+1.2,c.x+3.0,c.y-1.2);
     // Print the payment description over the first open line of the illustrated item area.
+    doc.setFillColor(255,255,255);doc.rect(7.5,69.2,90,5.8,"F");
     doc.setFont("helvetica","bold");doc.setFontSize(5.2);doc.setTextColor(...ink);
     doc.text(String(qty),12.1,72.4,{align:"center"});
     let itemSize=5.7;while(itemSize>4.2&&doc.getTextWidth(item)>56){itemSize-=.2;doc.setFontSize(itemSize);}
@@ -498,12 +499,12 @@
     doc.setFont("helvetica","bold");doc.setFontSize(5.7);doc.setTextColor(...ink);
     doc.text(cash(amount),95.2,108.2,{align:"right"});
     doc.setTextColor(255,255,255);doc.setFontSize(5.7);
-    doc.text(cash(amount),95.2,112.8,{align:"right"});
+    doc.text(cash(amount),95.2,112.2,{align:"right"});
     const words=amountInWords(amount);
     doc.setTextColor(...ink);doc.setFont("helvetica","italic");doc.setFontSize(5.2);
-    doc.text(doc.splitTextToSize(words,36).slice(0,2),29.5,120.2,{lineHeightFactor:1});
+    doc.text(doc.splitTextToSize(words,36).slice(0,2),29.5,119.0,{lineHeightFactor:1});
     doc.setFont("helvetica","bold");doc.setFontSize(3.7);doc.setTextColor(23,55,130);
-    doc.text(stampDate,82.2,123.1,{align:"center",maxWidth:17});
+    doc.text(stampDate,82.2,126.0,{align:"center",maxWidth:17});
     doc.save("DigiTech-Official-Receipt-"+receiptNo+".pdf");
   }
   async function loadReceiptBranding(){try{const r=await fetch("/api/site-settings");if(r.ok){const s=await r.json();brandLogo=s.logo||"";}}catch(e){}}
