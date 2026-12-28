@@ -502,9 +502,25 @@
   }
   async function loadReceiptBranding(){try{const r=await fetch("/api/site-settings");if(r.ok){const s=await r.json();brandLogo=s.logo||"";}}catch(e){}}
   async function refresh(){
-    const results=await Promise.all([api("/api/members"),api("/api/payments"),api("/api/attendance"),api("/api/attendance/revenue-summary")]);
-    members=results[0];payments=results[1];attendance=results[2];dailyRevenue=results[3]||dailyRevenue;
+    // Load the member directory independently so a secondary dashboard API failure
+    // cannot make all registered members appear to have disappeared.
+    const results=await Promise.allSettled([
+      api("/api/members"),
+      api("/api/payments"),
+      api("/api/attendance"),
+      api("/api/attendance/revenue-summary")
+    ]);
+    if(results[0].status==="rejected") throw results[0].reason;
+    members=Array.isArray(results[0].value)?results[0].value:[];
+    const warnings=[];
+    if(results[1].status==="fulfilled") payments=Array.isArray(results[1].value)?results[1].value:[];
+    else warnings.push("payments");
+    if(results[2].status==="fulfilled") attendance=Array.isArray(results[2].value)?results[2].value:[];
+    else warnings.push("attendance");
+    if(results[3].status==="fulfilled") dailyRevenue=results[3].value||dailyRevenue;
+    else warnings.push("daily revenue");
     renderOverview();renderMembers();populateMemberSelects();renderWeightTracker();renderPayments();renderReceipts();renderAttendance();
+    if(warnings.length) toast("Members loaded. Some dashboard data could not load: "+warnings.join(", ")+".");
   }
   document.querySelectorAll('input[name="paymentMode"]').forEach(r=>r.addEventListener("change",()=>{if(r.checked) $("pMethod").value=r.value;}));
   $("refreshOverviewAttendance").addEventListener("click",async()=>{try{await refresh();toast("Today’s check-ins refreshed.");}catch(err){toast(err.message);}});
