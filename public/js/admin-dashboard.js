@@ -291,21 +291,45 @@
   });
   ["receiptSearch","receiptTypeFilter","receiptModeFilter"].forEach(id=>$(id).addEventListener(id==="receiptSearch"?"input":"change",renderReceipts));
   let weeklyAttendanceReport = null;
+  function weeklyDays(){
+    const start=String(weeklyAttendanceReport?.weekStart||"").slice(0,10);
+    if(!start)return [];
+    const [y,m,d]=start.split("-").map(Number);
+    const base=new Date(y,m-1,d,12,0,0);
+    return Array.from({length:7},(_,i)=>{const date=new Date(base);date.setDate(base.getDate()+i);return date.getFullYear()+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0");});
+  }
   function renderWeeklyAttendance(){
     if(!weeklyAttendanceReport)return;
-    const rows=weeklyAttendanceReport.members||[];
+    const query=String($("weeklyAttendanceSearch").value||"").trim().toLowerCase();
+    const allRows=weeklyAttendanceReport.members||[];
+    const rows=allRows.filter(row=>!query||String(row.name||"").toLowerCase().includes(query)||String(row.memberId||"").toLowerCase().includes(query));
     $("weeklyMemberCount").textContent=rows.length;
     $("weeklyVisitTotal").textContent=rows.reduce((sum,row)=>sum+Number(row.visits||0),0);
-    $("weeklyAttendanceRange").textContent=weeklyAttendanceReport.weekStart?"Week: "+dateOnly(weeklyAttendanceReport.weekStart)+" to "+dateOnly(weeklyAttendanceReport.weekEnd):"No weekly attendance data available.";
+    $("weeklyAttendanceRange").textContent=weeklyAttendanceReport.weekStart?"Week: "+dateOnly(weeklyAttendanceReport.weekStart)+" to "+dateOnly(weeklyAttendanceReport.weekEnd)+" · "+rows.length+" matching member(s)": "No weekly attendance data available.";
+    const days=weeklyDays();
     $("weeklyAttendanceBody").innerHTML=rows.map(row=>{
+      const attended=new Set((row.attendanceDates||[]).map(value=>String(value).slice(0,10)));
+      const cells=days.map(day=>attended.has(day)?'<td style="text-align:center;color:#16834a;font-weight:900">✓</td>':'<td style="text-align:center;color:#a1a7b2">—</td>').join("");
       const count=Number(row.visits||0),cls=count>=5?"good":count>=3?"":"warn";
-      return '<tr><td>'+safe(row.name)+'</td><td>'+safe(row.memberId)+'</td><td>'+safe(row.plan)+'</td><td><strong>'+count+'</strong> / 7</td><td><span class="badge '+cls+'">'+safe(row.remark)+'</span></td></tr>';
-    }).join("")||'<tr><td colspan="5" class="empty">No registered members found.</td></tr>';
+      return '<tr><td><b>'+safe(row.name)+'</b></td><td>'+safe(row.memberId)+'</td><td>'+safe(row.plan)+'</td>'+cells+'<td><strong>'+count+'</strong> / 7</td><td><span class="badge '+cls+'">'+safe(row.remark)+'</span></td></tr>';
+    }).join("")||'<tr><td colspan="12" class="empty">No matching members found.</td></tr>';
   }
   async function loadWeeklyAttendance(){
     const selected=$("attendanceWeekStart").value;
     weeklyAttendanceReport=await api("/api/attendance/weekly"+(selected?"?weekStart="+encodeURIComponent(selected):""));
     renderWeeklyAttendance();
+  }
+  function weeklyExportRows(){
+    const days=weeklyDays(),query=String($("weeklyAttendanceSearch").value||"").trim().toLowerCase();
+    const rows=(weeklyAttendanceReport?.members||[]).filter(row=>!query||String(row.name||"").toLowerCase().includes(query)||String(row.memberId||"").toLowerCase().includes(query));
+    return [["Week starting",weeklyAttendanceReport?.weekStart||""],["Week ending",weeklyAttendanceReport?.weekEnd||""],[],["Member","Member ID","Plan",...days.map((day,i)=>["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][i]+" "+day),"Days attended","Remarks"],...rows.map(row=>{const attended=new Set((row.attendanceDates||[]).map(value=>String(value).slice(0,10)));return [row.name,row.memberId,row.plan,...days.map(day=>attended.has(day)?"Present":"Absent"),row.visits,row.remark];})];
+  }
+  function printWeeklyAttendance(){
+    if(!weeklyAttendanceReport){toast("Load a weekly report first.");return;}
+    const rows=weeklyExportRows();
+    const escapeHtml=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
+    const html='<!doctype html><html><head><meta charset="utf-8"><title>DigiTech Weekly Attendance</title><style>body{font-family:Arial,sans-serif;padding:22px;color:#253044}h1{color:#f47721}p{color:#596273}table{border-collapse:collapse;width:100%;font-size:11px}th,td{border:1px solid #bfc6d1;padding:8px;text-align:left}th{background:#f47721;color:white}tr:nth-child(even){background:#f5f8fb}@media print{button{display:none}}</style></head><body><h1>DigiTech Fitness &amp; Wellness Gym</h1><h2>Weekly Attendance Report</h2><p>Week: '+escapeHtml(weeklyAttendanceReport.weekStart)+' to '+escapeHtml(weeklyAttendanceReport.weekEnd)+'</p><table><thead><tr>'+rows[3].map(cell=>'<th>'+escapeHtml(cell)+'</th>').join("")+'</tr></thead><tbody>'+rows.slice(4).map(row=>'<tr>'+row.map(cell=>'<td>'+escapeHtml(cell)+'</td>').join("")+'</tr>').join("")+'</tbody></table><p>✓ indicates attendance recorded. Generated from the gym attendance register.</p><script>window.onload=()=>window.print()<\/script></body></html>';
+    const win=window.open("","_blank");if(!win){toast("Allow pop-ups to print or save as PDF.");return;}win.document.write(html);win.document.close();
   }
 
   let inactiveMembers = [];
@@ -633,11 +657,13 @@
   $("refreshAttendanceNow").addEventListener("click",()=>refreshAttendanceOnly().then(()=>toast("Attendance check-ins refreshed.")).catch(err=>toast(err.message)));
   $("attendanceSearch").addEventListener("input",renderAttendance);
   $("attendanceWeekStart").addEventListener("change",()=>loadWeeklyAttendance().catch(err=>toast(err.message)));
+  $("weeklyAttendanceSearch").addEventListener("input",renderWeeklyAttendance);
   $("currentAttendanceWeek").addEventListener("click",()=>{$("attendanceWeekStart").value="";loadWeeklyAttendance().catch(err=>toast(err.message));});
   $("exportWeeklyAttendance").addEventListener("click",()=>{
-    const rows=weeklyAttendanceReport?.members||[];
-    downloadCSV("digitech-weekly-attendance.csv",[["Week starting","Week ending","Member","Member ID","Plan","Days attended","Remarks"],...rows.map(r=>[weeklyAttendanceReport.weekStart,weeklyAttendanceReport.weekEnd,r.name,r.memberId,r.plan,r.visits,r.remark])]);
+    if(!weeklyAttendanceReport){toast("Load a weekly report first.");return;}
+    downloadCSV("digitech-weekly-attendance.csv",weeklyExportRows());
   });
+  $("printWeeklyAttendance").addEventListener("click",printWeeklyAttendance);
 
   $("markSelectedPresent").addEventListener("click",async()=>{
     const ids=[...document.querySelectorAll(".attendance-pick:checked")].map(el=>el.value);
