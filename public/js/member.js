@@ -35,11 +35,25 @@ function playMemberCheckinClick(){
   osc.onended=()=>ctx.close().catch(()=>{});
  }catch(_e){}
 }
-document.getElementById("memberCheckinBtn").addEventListener("click",async()=>{
- const button=document.getElementById("memberCheckinBtn");
- const message=document.getElementById("memberCheckinStatus");
- button.disabled=true;button.textContent="Checking in…";
- message.textContent="Submitting your attendance securely…";message.style.color="#667085";
+let memberQrStream=null,memberQrFrame=0,memberQrBusy=false;
+function stopMemberQrScanner(){
+ if(memberQrFrame)cancelAnimationFrame(memberQrFrame);
+ memberQrFrame=0;
+ if(memberQrStream)memberQrStream.getTracks().forEach(track=>track.stop());
+ memberQrStream=null;
+ const video=document.getElementById("memberQrVideo");
+ if(video){video.pause();video.srcObject=null;}
+ document.getElementById("memberScannerWrap").classList.add("hidden");
+}
+async function submitScannedGymQr(rawValue){
+ let scanned;
+ try{scanned=new URL(String(rawValue));}catch(_e){throw new Error("That is not the DigiTech gym attendance QR code.");}
+ if(scanned.origin!==location.origin||scanned.pathname.replace(/\\/$/,"")!=="/member-check-in.html"){
+  throw new Error("Please scan the permanent DigiTech attendance QR code displayed on the gym wall.");
+ }
+ stopMemberQrScanner();
+ const button=document.getElementById("memberCheckinBtn"),message=document.getElementById("memberCheckinStatus");
+ button.disabled=true;button.textContent="Recording…";message.textContent="QR code recognised. Recording your attendance…";message.style.color="#667085";
  try{
   const response=await fetch("/api/member/attendance/check-in",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:"{}"});
   const data=await response.json().catch(()=>({}));
@@ -48,14 +62,45 @@ document.getElementById("memberCheckinBtn").addEventListener("click",async()=>{
    button.textContent="✓ Checked in today";message.textContent=data.message||"You have already checked in today.";message.style.color="#167344";return;
   }
   if(!response.ok)throw new Error(data.error||"Could not record your attendance.");
-  button.textContent="✓ Checked in today";message.textContent=data.message||"Attendance recorded successfully.";message.style.color="#167344";
-  playMemberCheckinClick();
-  if(navigator.vibrate)navigator.vibrate(80);
+  button.textContent="✓ Checked in today";message.textContent=data.message||"CHECK-IN SUCCESSFUL – HAVE A GREAT WORKOUT!";message.style.color="#167344";
+  playMemberCheckinClick();if(navigator.vibrate)navigator.vibrate(100);
   await load();
+ }catch(error){button.disabled=false;button.textContent="▣ Scan QR Code";message.textContent=error.message;message.style.color="#b42318";}
+}
+async function startMemberQrScanner(){
+ const button=document.getElementById("memberCheckinBtn"),message=document.getElementById("memberCheckinStatus");
+ if(!("BarcodeDetector" in window)){message.textContent="QR scanning is not supported by this browser. Please open the member app in the latest Google Chrome on Android.";message.style.color="#b42318";return;}
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){message.textContent="Camera access is unavailable. Open this app over HTTPS in Chrome and allow camera access.";message.style.color="#b42318";return;}
+ try{
+  const detector=new BarcodeDetector({formats:["qr_code"]});
+  memberQrStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+  const video=document.getElementById("memberQrVideo");video.srcObject=memberQrStream;
+  document.getElementById("memberScannerWrap").classList.remove("hidden");
+  await video.play();button.disabled=true;button.textContent="Camera scanning…";
+  const scan=async()=>{
+   if(!memberQrStream||memberQrBusy)return;
+   try{
+    if(video.readyState>=2){
+     const codes=await detector.detect(video);
+     if(codes.length){memberQrBusy=true;await submitScannedGymQr(codes[0].rawValue);return;}
+    }
+   }catch(error){if(error.message&&error.message.includes("Please scan")){stopMemberQrScanner();message.textContent=error.message;message.style.color="#b42318";button.disabled=false;button.textContent="▣ Scan QR Code";return;}}
+   if(memberQrStream)memberQrFrame=requestAnimationFrame(scan);
+  };
+  memberQrBusy=false;memberQrFrame=requestAnimationFrame(scan);
+  message.textContent="Camera is ready. Point it at the QR code on the gym wall.";message.style.color="#167344";
  }catch(error){
-  button.disabled=false;button.textContent="✓ Check in now";message.textContent=error.message;message.style.color="#b42318";
+  stopMemberQrScanner();button.disabled=false;button.textContent="▣ Scan QR Code";
+  message.textContent=error.name==="NotAllowedError"?"Camera permission was denied. Allow camera access in your browser settings and try again.":error.message||"Could not open the camera.";
+  message.style.color="#b42318";
  }
+}
+document.getElementById("memberCheckinBtn").addEventListener("click",startMemberQrScanner);
+document.getElementById("stopMemberScanner").addEventListener("click",()=>{
+ stopMemberQrScanner();const b=document.getElementById("memberCheckinBtn");b.disabled=false;b.textContent="▣ Scan QR Code";
+ document.getElementById("memberCheckinStatus").textContent="Scanning cancelled. Tap Scan QR Code when ready.";
 });
+window.addEventListener("pagehide",stopMemberQrScanner);
 
 async function load(){
  try{
@@ -64,11 +109,6 @@ async function load(){
   const [dash,payments,attendance,workouts,announcements,arrears,goalPhotos]=await Promise.all([api("/api/member/dashboard"),api("/api/member/payments"),api("/api/member/attendance"),api("/api/member/workouts"),api("/api/member/announcements"),api("/api/member/arrears"),api("/api/member/goal-photos")]);
   renderGoalPhotos(goalPhotos);const m=dash.member;document.getElementById("welcome").textContent=m.name;
   document.getElementById("heroMemberId").textContent="MEMBER ID · "+m.memberId;
-  document.getElementById("qrMemberName").textContent=m.name;
-  document.getElementById("qrMemberNumber").textContent="Member ID: "+m.memberId;
-  document.getElementById("qrMemberPlan").textContent=(m.plan||"Member")+" · Expires "+date(m.expiresOn);
-  const qrPayload=JSON.stringify({memberId:m.memberId,token:m.qrToken});
-  const qrRoot=document.getElementById("memberQrCode");qrRoot.innerHTML="";if(window.QRCode)new QRCode(qrRoot,{text:qrPayload,width:156,height:156,colorDark:"#39434D",colorLight:"#FFFFFF",correctLevel:QRCode.CorrectLevel.M});else qrRoot.textContent="QR generator unavailable. Refresh this page."; 
   const expired=m.expiresOn && new Date(m.expiresOn+"T23:59:59")<new Date();
   const status=document.getElementById("membershipStatus");status.textContent=expired?"MEMBERSHIP EXPIRED":"MEMBERSHIP ACTIVE";status.className=expired?"status-expired":"status-active";
   document.getElementById("memberWeightDate").value=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});
@@ -84,8 +124,8 @@ async function load(){
    checkinStatus.textContent="Your attendance was recorded today at "+time+".";
    checkinStatus.style.color="#167344";
   }else{
-   checkinButton.disabled=false;checkinButton.textContent="✓ Check in now";
-   checkinStatus.textContent="You have not checked in today yet.";
+   checkinButton.disabled=false;checkinButton.textContent="▣ Scan QR Code";
+   checkinStatus.textContent="Ready to scan the permanent QR code displayed on the gym wall.";
    checkinStatus.style.color="#667085";
   }
   const expiryDate=m.expiresOn?new Date(m.expiresOn+"T23:59:59"):null;
@@ -114,7 +154,7 @@ async function load(){
  }catch(e){if(e.message.includes("sign in"))location.replace("/member-login.html");else document.querySelector("main").insertAdjacentHTML("afterbegin","<p class='error'>"+esc(e.message)+"</p>");}
 }
 document.getElementById("memberWeightForm").addEventListener("submit",async e=>{e.preventDefault();const msg=document.getElementById("memberWeightMessage"),button=e.target.querySelector("button");button.disabled=true;try{const r=await fetch("/api/member/weight",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({weight:Number(document.getElementById("memberWeightValue").value),date:document.getElementById("memberWeightDate").value})});const d=await r.json();if(!r.ok)throw new Error(d.error||"Could not save weight.");msg.textContent=d.message;msg.style.color="#167344";document.getElementById("memberWeightValue").value="";await load();}catch(err){msg.textContent=err.message;msg.style.color="#b42318";}finally{button.disabled=false;}});
-document.getElementById("downloadMemberCard").addEventListener("click",()=>{const root=document.getElementById("memberQrCode"),canvas=root.querySelector("canvas");const img=root.querySelector("img");const data=canvas?canvas.toDataURL("image/png"):img?img.src:"";if(!data){alert("QR code is not ready yet. Please refresh and try again.");return;}const a=document.createElement("a");a.href=data;a.download="DigiTech-Member-QR.png";a.click();});
+
 document.getElementById("logoutBtn").addEventListener("click",async()=>{await fetch("/api/member-auth/logout",{method:"POST"});location.replace("/member-login.html");});
 document.querySelectorAll("[data-toggle]").forEach(b=>b.addEventListener("click",()=>{const i=document.getElementById(b.dataset.toggle);i.type=i.type==="password"?"text":"password";}));
 document.getElementById("passwordForm").addEventListener("submit",async e=>{e.preventDefault();const msg=document.getElementById("passwordMessage");const next=document.getElementById("newPassword").value;if(next.length<10){msg.textContent="Use at least 10 characters.";return;}if(next!==document.getElementById("confirmPassword").value){msg.textContent="Passwords do not match.";return;}try{const r=await fetch("/api/member-auth/change-password",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({currentPassword:document.getElementById("currentPassword").value,newPassword:next})});const d=await r.json();if(!r.ok)throw new Error(d.error);msg.textContent=d.message;msg.style.color="#24733b";setTimeout(()=>location.reload(),700);}catch(e){msg.textContent=e.message;}});
