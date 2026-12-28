@@ -48,7 +48,7 @@ function stopMemberQrScanner(){
 async function submitScannedGymQr(rawValue){
  let scanned;
  try{scanned=new URL(String(rawValue));}catch(_e){throw new Error("Please scan the permanent DigiTech attendance QR code displayed on the gym wall.");}
- if(scanned.origin!==location.origin||scanned.pathname.replace(/\\/$/,"")!=="/member-check-in.html"){
+ if(scanned.origin!==location.origin||(scanned.pathname.endsWith("/")?scanned.pathname.slice(0,-1):scanned.pathname)!=="/member-check-in.html"){
   throw new Error("Please scan the permanent DigiTech attendance QR code displayed on the gym wall.");
  }
  stopMemberQrScanner();
