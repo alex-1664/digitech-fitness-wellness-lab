@@ -376,7 +376,7 @@ function normalizeMember(input) {
   const membershipStartDate = String(m.membershipStartDate || m.membership_start_date || new Date().toISOString().slice(0,10));
   const memberSince = String(m.memberSince || m.member_since || membershipStartDate);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(membershipStartDate) || Number.isNaN(Date.parse(membershipStartDate+"T00:00:00Z"))) throw new Error("Choose a valid membership coverage start date.");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(memberSince) || Number.isNaN(Date.parse(memberSince+"T00:00:00Z")) || memberSince > new Date().toISOString().slice(0,10)) throw new Error("Choose a valid first day at the gym (today or earlier).");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(memberSince) || Number.isNaN(Date.parse(memberSince+"T00:00:00Z")) || memberSince > new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"})) throw new Error("Choose a valid first day at the gym (today or earlier).");
   if (!id || !name || !phone || !emergencyName || !emergencyPhone) throw new Error("Complete all required member details.");
   if (!["Male", "Female"].includes(gender)) throw new Error("Choose Male or Female for member gender.");
   if (!["","Yes","No"].includes(medicalConditionStatus) || !["","Yes","No"].includes(medicationStatus)) throw new Error("Choose Yes or No for the health questions, or leave them unanswered.");
