@@ -47,7 +47,7 @@ function stopMemberQrScanner(){
 }
 async function submitScannedGymQr(rawValue){
  let scanned;
- try{scanned=new URL(String(rawValue));}catch(_e){throw new Error("That is not the DigiTech gym attendance QR code.");}
+ try{scanned=new URL(String(rawValue));}catch(_e){throw new Error("Please scan the permanent DigiTech attendance QR code displayed on the gym wall.");}
  if(scanned.origin!==location.origin||scanned.pathname.replace(/\\/$/,"")!=="/member-check-in.html"){
   throw new Error("Please scan the permanent DigiTech attendance QR code displayed on the gym wall.");
  }
@@ -105,7 +105,7 @@ window.addEventListener("pagehide",stopMemberQrScanner);
 async function load(){
  try{
   const me=await api("/api/member-auth/me");
-  if(me.member.mustChangePassword){document.getElementById("welcome").textContent="Welcome, "+me.member.name;document.getElementById("passwordModal").classList.remove("hidden");return;}
+  if(me.member.mustChangePassword){document.getElementById("welcome").textContent=me.member.name;document.getElementById("heroMemberId").textContent="MEMBER ID · "+me.member.memberId;document.getElementById("passwordModal").classList.remove("hidden");return;}
   const [dash,payments,attendance,workouts,announcements,arrears,goalPhotos]=await Promise.all([api("/api/member/dashboard"),api("/api/member/payments"),api("/api/member/attendance"),api("/api/member/workouts"),api("/api/member/announcements"),api("/api/member/arrears"),api("/api/member/goal-photos")]);
   renderGoalPhotos(goalPhotos);const m=dash.member;document.getElementById("welcome").textContent=m.name;
   document.getElementById("heroMemberId").textContent="MEMBER ID · "+m.memberId;
