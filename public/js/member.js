@@ -105,10 +105,15 @@ window.addEventListener("pagehide",stopMemberQrScanner);
 async function load(){
  try{
   const me=await api("/api/member-auth/me");
-  if(me.member.mustChangePassword){document.getElementById("welcome").textContent=me.member.name;document.getElementById("heroMemberId").textContent="MEMBER ID · "+me.member.memberId;document.getElementById("passwordModal").classList.remove("hidden");return;}
+  const signedInMember=me.member||{};
+  const welcomeName=String(signedInMember.name||"").trim();
+  document.getElementById("welcome").textContent=welcomeName||"Welcome, DigiTech Member";
+  document.getElementById("heroMemberId").textContent="MEMBER ID · "+(signedInMember.memberId||"Not available");
+  if(me.member.mustChangePassword){document.getElementById("passwordModal").classList.remove("hidden");return;}
   const [dash,payments,attendance,workouts,announcements,arrears,goalPhotos]=await Promise.all([api("/api/member/dashboard"),api("/api/member/payments"),api("/api/member/attendance"),api("/api/member/workouts"),api("/api/member/announcements"),api("/api/member/arrears"),api("/api/member/goal-photos")]);
-  renderGoalPhotos(goalPhotos);const m=dash.member;document.getElementById("welcome").textContent=m.name;
-  document.getElementById("heroMemberId").textContent="MEMBER ID · "+m.memberId;
+  renderGoalPhotos(goalPhotos);const m=dash.member||signedInMember;
+  document.getElementById("welcome").textContent=String(m.name||welcomeName||"Welcome, DigiTech Member").trim();
+  document.getElementById("heroMemberId").textContent="MEMBER ID · "+(m.memberId||signedInMember.memberId||"Not available");
   const expired=m.expiresOn && new Date(m.expiresOn+"T23:59:59")<new Date();
   const status=document.getElementById("membershipStatus");status.textContent=expired?"MEMBERSHIP EXPIRED":"MEMBERSHIP ACTIVE";status.className=expired?"status-expired":"status-active";
   document.getElementById("memberWeightDate").value=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});
