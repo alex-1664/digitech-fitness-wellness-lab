@@ -872,13 +872,15 @@ app.get("/api/attendance/weekly", requireAdmin, requireDatabase, async (req,res)
     const result=await pool.query(`
       WITH selected_week AS (SELECT COALESCE($1::date,date_trunc('week',NOW() AT TIME ZONE 'Africa/Nairobi')::date) AS week_start),
       weekly_counts AS (
-        SELECT a.member_id,COUNT(DISTINCT (a.check_in AT TIME ZONE 'Africa/Nairobi')::date)::int AS visits
+        SELECT a.member_id,COUNT(DISTINCT (a.check_in AT TIME ZONE 'Africa/Nairobi')::date)::int AS visits,
+          ARRAY_AGG(DISTINCT (a.check_in AT TIME ZONE 'Africa/Nairobi')::date ORDER BY (a.check_in AT TIME ZONE 'Africa/Nairobi')::date) AS attendance_dates
         FROM attendance a CROSS JOIN selected_week w
         WHERE (a.check_in AT TIME ZONE 'Africa/Nairobi')::date>=w.week_start
           AND (a.check_in AT TIME ZONE 'Africa/Nairobi')::date<w.week_start+7
         GROUP BY a.member_id
       )
       SELECT m.member_id AS "memberId",m.name,m.plan,COALESCE(wc.visits,0)::int AS visits,
+        COALESCE(wc.attendance_dates,'{}'::date[]) AS "attendanceDates",
         sw.week_start AS "weekStart",(sw.week_start+6) AS "weekEnd"
       FROM members m CROSS JOIN selected_week sw LEFT JOIN weekly_counts wc ON wc.member_id=m.member_id
       ORDER BY visits DESC,LOWER(m.name)
