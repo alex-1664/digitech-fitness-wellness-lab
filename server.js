@@ -242,7 +242,7 @@ app.post("/api/auth/login", loginRateLimit, async (req, res) => {
     } else valid = Boolean(process.env.ADMIN_PASSWORD) && safeEqual(password, process.env.ADMIN_PASSWORD);
     if (!valid) return res.status(401).json({ error: "Invalid username or password." });
     const token = sign({ user: expectedUser, exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS });
-    res.setHeader("Set-Cookie", COOKIE_NAME + "=" + encodeURIComponent(token) + "; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=" + SESSION_TTL_SECONDS);
+    res.setHeader("Set-Cookie", COOKIE_NAME + "=" + encodeURIComponent(token) + "; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=" + SESSION_TTL_SECONDS);
     res.json({ ok: true, redirect: "/dashboard.html" });
   } catch (error) { console.error("Admin login failed:", error.message); res.status(503).json({ error: "Admin sign-in is temporarily unavailable." }); }
 });
